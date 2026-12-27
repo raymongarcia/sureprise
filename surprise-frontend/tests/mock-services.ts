@@ -11,8 +11,9 @@ type Session = {
     cancel_url: string;
     line_items: { name: string; amount: number; quantity: number }[];
   };
-  payments: { id: string; attributes: { amount: number; currency: string; status: string } }[];
+  payments: { id: string; attributes: { amount: number; currency: string; status: string; source: { type: string } } }[];
 };
+type Refund = { id: string; key: string; status: string; amount: number; payment_id: string };
 
 export type MockServices = Awaited<ReturnType<typeof startMockServices>>;
 
@@ -21,7 +22,16 @@ export async function startMockServices(options: { port: number; webhookUrl?: st
   const sessions = new Map<string, Session>();
   const byIdempotencyKey = new Map<string, Session>();
   const emails: { to: string; subject: string; text: string }[] = [];
-  const state = { failCreate: false, createDelayMs: 0, failEmails: false };
+  const state = {
+    failCreate: false,
+    createDelayMs: 0,
+    failEmails: false,
+    /** "refuse" answers 400. "lose-answer" makes the refund and then fails to say so. */
+    refunds: "pending" as "pending" | "succeeded" | "refuse" | "lose-answer",
+    /** How PayMongo says a payment was made. */
+    paymentMethod: "gcash",
+  };
+  const refunds: Refund[] = [];
 
   const total = (session: Session) =>
     session.attributes.line_items.reduce((sum, item) => sum + item.amount * item.quantity, 0);
@@ -41,7 +51,7 @@ export async function startMockServices(options: { port: number; webhookUrl?: st
   function pay(id: string, amount?: number, status = "paid") {
     const session = sessions.get(id)!;
     session.payments = [
-      { id: `pay_${randomUUID()}`, attributes: { amount: amount ?? total(session), currency: "PHP", status } },
+      { id: `pay_${randomUUID()}`, attributes: { amount: amount ?? total(session), currency: "PHP", status, source: { type: state.paymentMethod } } },
     ];
     return present(session);
   }
@@ -99,6 +109,21 @@ export async function startMockServices(options: { port: number; webhookUrl?: st
       return json(200, { data: present(session) });
     }
 
+    if (route === "POST /v1/refunds") {
+      const key = String(request.headers["idempotency-key"]);
+      const { amount, payment_id } = JSON.parse(body).data.attributes;
+      if (state.refunds === "refuse") return json(400, { errors: [] });
+      let refund = refunds.find((candidate) => candidate.key === key);
+      if (!refund) {
+        refund = { id: `ref_${randomUUID()}`, key, status: state.refunds === "succeeded" ? "succeeded" : "pending", amount, payment_id };
+        refunds.push(refund);
+      }
+      if (state.refunds === "lose-answer") return json(504, {});
+      return json(200, { data: { id: refund.id, attributes: refund } });
+    }
+    const refund = refunds.find((candidate) => route === `GET /v1/refunds/${candidate.id}`);
+    if (refund) return json(200, { data: { id: refund.id, attributes: refund } });
+
     const [, id, action] = /^\/(?:v1\/checkout_sessions|pay)\/([^/]+)(?:\/(\w+))?$/.exec(url.pathname) ?? [];
     const session = id ? sessions.get(id) : undefined;
     if (!session) return json(404, { errors: [] });
@@ -131,5 +156,5 @@ export async function startMockServices(options: { port: number; webhookUrl?: st
     });
   });
   await new Promise<void>((resolve) => server.listen(options.port, "127.0.0.1", resolve));
-  return { base, sessions, emails, state, pay, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { base, sessions, emails, refunds, state, pay, close: () => new Promise((resolve) => server.close(resolve)) };
 }

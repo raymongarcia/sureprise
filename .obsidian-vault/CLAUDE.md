@@ -20,7 +20,7 @@ The app is in `surprise-frontend/`. Its `README.md` explains how to run, test an
 
 Update this section every time you return after a break. Thirty seconds here saves five minutes of re-orientation.
 
-Last updated: 2026-12-27 (rebuild and marketplace steps 1 and 2 merged, step 3 on branch `orders-by-seller`)
+Last updated: 2026-12-27 (rebuild and marketplace steps 1 to 4 done, step 5 not started)
 
 ### Built
 
@@ -30,15 +30,13 @@ Last updated: 2026-12-27 (rebuild and marketplace steps 1 and 2 merged, step 3 o
 - Marketplace step 1: seller applications, admin approval and suspension, shop pages, products owned by sellers
 - Marketplace step 2: seller dashboard with products, photos, stock and sales
 - Marketplace step 3: cart, delivery fees and orders split by seller, shipping status, emails to sellers and buyers
+- Marketplace step 4: problems, refunds, commission, payouts, admin pages for orders, payouts and settings
 - Scheduled maintenance: closes unpaid orders, recovers missed payments, ends sales
 
 ### In progress
 
-Marketplace (ADR 0006), steps 1 to 3 of 5 done. Next is step 4: admin page for orders, commission and payout report. Then
-(5) security and load tests.
-
-Do not launch before step 4. Nobody can see what each seller is owed, or handle problem orders and refunds, except in the
-database and at PayMongo.
+Marketplace (ADR 0006), steps 1 to 4 of 5 done. A redesign of the buyer pages comes next, then step 5: security and load
+tests. Load numbers in ADR 0003 are from before the marketplace.
 
 ### Broken / Blocked
 
@@ -47,8 +45,8 @@ database and at PayMongo.
 
 ### Not yet implemented or verified
 
-- Not verified: the real PayMongo API and webhook, Vercel Blob and Redis (tests use stand-ins)
-- Admins can only manage sellers, not products or orders. Nothing can be cancelled or refunded from the site
+- Not verified: the real PayMongo API, webhook and refunds, Vercel Blob and Redis (tests use stand-ins)
+- Payouts are sent by hand and recorded on the site. QR Ph refunds are made in PayMongo's dashboard
 - The tax and liability rules for marketplaces need checking with an accountant
 - The standard delivery fees are examples (100 and 200 pesos). Set real ones with `npm run delivery`
 - The sample products have no photos. No reviews, blog or map
@@ -66,6 +64,7 @@ These are settled. Do not reopen them without a good reason. ADRs live in `.obsi
 - Marketplace where an admin approves each seller (ADR 0006).
 - Sellers manage their own products, and saving refreshes only their pages (ADR 0007).
 - A buyer pays once, and the order splits into a part for each seller (ADR 0008).
+- Commission of 10%, payouts after 14 days, and refunds decided by an admin (ADR 0009).
 
 ## File Map
 
@@ -78,6 +77,7 @@ sureprise/
 │   ├── Dashboard.md              # Dataview: open bugs, open specs, recent decisions
 │   ├── daily/                    # Daily notes, one file per session
 │   ├── specs/                    # Feature specs before coding starts
+│   ├── research/                 # Findings with their sources
 │   ├── decisions/                # ADRs (NNNN-short-title.md) and _template-adr.md
 │   ├── bugs/                     # Bug reports and investigation notes
 │   └── retro/                    # Retrospectives and lessons learned

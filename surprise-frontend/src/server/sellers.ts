@@ -127,6 +127,7 @@ export async function findSellerForAdmin(sellerId: number) {
     .select({
       ...statusColumns,
       reviewedAt: sellers.reviewedAt,
+      commissionBps: sellers.commissionBps,
       owner: { name: users.name, email: users.email },
       details: detailColumns,
       productCount: db.$count(products, eq(products.sellerId, sellers.id)),
@@ -166,6 +167,11 @@ export async function decideSeller(input: { sellerId: number; revision: number; 
   if (!updated) return null;
   const [owner] = updated.ownerId ? await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, updated.ownerId)) : [];
   return { slug: updated.slug, name: updated.name, owner: owner ?? null };
+}
+
+/** Null goes back to the marketplace's standard rate. */
+export async function saveCommission(sellerId: number, commissionBps: number | null): Promise<void> {
+  await db.update(sellers).set({ commissionBps }).where(eq(sellers.id, sellerId));
 }
 
 export async function isAdmin(userId: string): Promise<boolean> {

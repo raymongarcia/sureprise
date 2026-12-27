@@ -118,7 +118,7 @@ test("ordinary accounts cannot reach admin pages or make themselves admin", asyn
   await page.goto("/account");
   await expect(page.getByRole("link", { name: "Sell on Sureprise" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0);
-  for (const url of ["/admin/sellers", "/admin/sellers/1"]) {
+  for (const url of ["/admin/sellers", "/admin/sellers/1", "/admin/orders", "/admin/payouts", "/admin/settings"]) {
     await page.goto(url);
     await expect(page.getByRole("heading", { name: "We could not find that page" })).toBeVisible();
   }

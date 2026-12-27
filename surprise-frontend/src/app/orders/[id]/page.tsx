@@ -11,7 +11,11 @@ import { formatPeso } from "@/lib/money";
 import { FULFILMENT, ORDER_STATUS } from "@/lib/order-status";
 import { findOrder } from "@/server/orders";
 import { requireUser } from "@/server/session";
-import { confirmReceivedAction } from "./actions";
+import { ProblemList, RefundList } from "@/components/problem-list";
+import { SimpleForm } from "@/components/simple-form";
+import { BUYER_REASONS } from "@/lib/problem";
+import { loadSettings } from "@/server/settings";
+import { confirmReceivedAction, reportProblemAction } from "./actions";
 import { ClearCartOnce, RefreshWhilePending } from "./order-effects";
 
 // Prefetching a link to this page loads only its static shell. Without this, the links in the header and
@@ -41,6 +45,7 @@ async function Order({ params, searchParams }: Props) {
   const order = (await findOrder(user.id, id)) ?? notFound();
   const returnedFromPayment = (await searchParams).placed === "1";
   const status = ORDER_STATUS[order.status];
+  const { payoutAfterDays } = await loadSettings();
   return (
     <div className="space-y-6">
       <RememberSignedIn />
@@ -56,8 +61,9 @@ async function Order({ params, searchParams }: Props) {
         </Button>
       )}
       {order.parts.map((part) => (
-        <OrderPart key={part.sellerId} orderId={order.id} part={part} />
+        <OrderPart key={part.sellerId} orderId={order.id} part={part} payoutAfterDays={payoutAfterDays} />
       ))}
+      <RefundList refunds={order.refunds} />
       <p className="flex justify-between gap-4 border-t pt-4 font-bold">
         <span>Total</span>
         <span className="tabular-nums">{formatPeso(order.totalCentavos)}</span>
@@ -76,7 +82,11 @@ async function Order({ params, searchParams }: Props) {
 
 type Part = NonNullable<Awaited<ReturnType<typeof findOrder>>>["parts"][number];
 
-function OrderPart({ orderId, part }: { orderId: string; part: Part }) {
+function OrderPart({ orderId, part, payoutAfterDays }: { orderId: string; part: Part; payoutAfterDays: number }) {
+  const total = part.items.reduce((sum, item) => sum + item.unitPriceCentavos * item.quantity, part.deliveryFeeCentavos);
+  const hasOpenProblem = part.problems.some((problem) => !problem.resolvedAt);
+  const canReport = part.status !== "unpaid" && part.status !== "cancelled" && !part.paidOut && !hasOpenProblem && part.refundedCentavos < total;
+  const reasons = Object.entries(BUYER_REASONS).filter(([reason]) => (part.status === "to_ship" ? ["cancel", "other"].includes(reason) : reason !== "cancel"));
   return (
     <section aria-labelledby={`shop-${part.sellerId}`} className="rounded-md border p-4 text-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
@@ -116,7 +126,32 @@ function OrderPart({ orderId, part }: { orderId: string; part: Part }) {
               <Button variant="outline">I received this</Button>
             </form>
           )}
+          {part.status === "shipped" && !hasOpenProblem && (
+            <p className="mt-3 text-muted-foreground">
+              If it does not arrive or something is wrong, report it before {formatDate(new Date(part.shippedAt.getTime() + payoutAfterDays * 86_400_000))}. After that we pay
+              the shop.
+            </p>
+          )}
         </div>
+      )}
+      <div className="mt-4 space-y-3 empty:hidden">
+        <ProblemList problems={part.problems} />
+        <RefundList refunds={part.refunds} />
+      </div>
+      {canReport && (
+        <details className="mt-4 border-t pt-4">
+          <summary className="cursor-pointer font-medium">{part.status === "to_ship" ? "Cancel or report a problem" : "Report a problem"}</summary>
+          <SimpleForm
+            className="mt-4"
+            action={reportProblemAction}
+            hidden={{ orderId, sellerId: part.sellerId }}
+            submitLabel="Send to Sureprise"
+            fields={[
+              { name: "reason", label: "What happened?", type: "select", required: true, options: reasons.map(([value, label]) => ({ value, label })) },
+              { name: "message", label: "Tell us more", type: "textarea", required: true, maxLength: 1000, hint: "The shop will see this too." },
+            ]}
+          />
+        </details>
       )}
     </section>
   );

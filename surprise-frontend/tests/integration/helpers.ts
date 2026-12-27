@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { products, sellers, users } from "@/db/schema";
+import { marketplaceSettings, products, sellers, users } from "@/db/schema";
 
-/** Empties everything except the categories and delivery areas, which come from the migrations. */
+/** Empties everything except the categories, delivery areas and settings, which come from the migrations. */
 export async function emptyDatabase() {
   await db.execute(sql`truncate order_items, orders, products, seller_details, sellers, users cascade`);
+  await db.update(marketplaceSettings).set({ commissionBps: 1000, payoutAfterDays: 14, withholdingBps: 0 });
 }
 
 export async function addUser(values: Partial<typeof users.$inferInsert> = {}) {

@@ -5,15 +5,21 @@ import { E2E } from "./settings";
 
 export const PASSWORD = "correct horse battery";
 
-/** Waits for the newest email sent to an address and returns the link in it. */
-export async function linkFromEmail(email: string, subject: string): Promise<string> {
-  let link: string | undefined;
+/** Waits for the newest email sent to an address and returns its text. */
+export async function emailTo(email: string, subject: string): Promise<string> {
+  let text: string | undefined;
   await expect(async () => {
     const response = await fetch(`${E2E.mockUrl}/emails?to=${encodeURIComponent(email)}`);
     const emails = (await response.json()) as { subject: string; text: string }[];
-    link = emails.findLast((message) => message.subject === subject)?.text.match(/https?:\/\/\S+/)?.[0];
-    expect(link).toBeTruthy();
+    text = emails.findLast((message) => message.subject === subject)?.text;
+    expect(text, `an email "${subject}"`).toBeTruthy();
   }).toPass({ timeout: 10_000 });
+  return text!;
+}
+
+export async function linkFromEmail(email: string, subject: string): Promise<string> {
+  const link = (await emailTo(email, subject)).match(/https?:\/\/\S+/)?.[0];
+  expect(link, `a link in "${subject}"`).toBeTruthy();
   return link!;
 }
 
@@ -67,4 +73,47 @@ export async function newSeller(browser: Browser) {
     [email, slug],
   );
   return { page, slug, email };
+}
+
+export async function addProduct(shopSlug: string, name: string, pesos: number) {
+  const [{ slug }] = (await query(
+    `INSERT INTO products (slug, name, description, category_id, seller_id, seller_approved, price_centavos, stock)
+     SELECT $2, $3, '', 1, id, true, $4, 5 FROM sellers WHERE slug = $1 RETURNING slug`,
+    [shopSlug, randomUUID(), name, pesos * 100],
+  )) as [{ slug: string }];
+  return `/products/${slug}`;
+}
+
+export async function addToCart(page: Page, path: string) {
+  await page.goto(path);
+  await page.getByRole("button", { name: "Add to Cart" }).click();
+  await expect(page.getByText("Added. You have 1 in your cart.")).toBeVisible();
+}
+
+export async function fillAddress(page: Page, province: string) {
+  await page.getByLabel("Recipient name").fill("Juan dela Cruz");
+  await page.getByLabel("Recipient phone").fill("0917 123 4567");
+  await page.getByLabel("Address").fill("12 Rizal Street");
+  await page.getByLabel("City or municipality").fill("Cebu City");
+  await page.getByLabel("Province").selectOption(province);
+  await page.getByLabel("Gift message (optional)").fill("Happy birthday!");
+}
+
+/** Buys one product and pays. Returns the path of the order. */
+export async function buy(page: Page, productPath: string) {
+  await addToCart(page, productPath);
+  await page.goto("/checkout");
+  await fillAddress(page, "Cebu");
+  await page.getByRole("button", { name: /^Pay ₱/ }).click();
+  await page.getByRole("button", { name: "Pay now" }).click();
+  await expect(page.getByRole("heading", { name: "Paid", exact: true })).toBeVisible();
+  return new URL(page.url()).pathname;
+}
+
+export async function newAdmin(browser: Browser) {
+  const account = await newAccount(browser);
+  await query("UPDATE users SET is_admin = true WHERE email = $1", [account.email]);
+  // Refunds and payouts ask for confirmation first.
+  account.page.on("dialog", (dialog) => void dialog.accept());
+  return account;
 }

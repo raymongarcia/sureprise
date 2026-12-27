@@ -234,7 +234,7 @@ describe("suspended sellers", () => {
     await decide(seller, "suspend");
     const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
     const session = paymongo.pay(order!.checkoutSessionId!);
-    const payment = { id: session.attributes.payments[0]!.id, amountCentavos: 40_000, currency: "PHP" };
+    const payment = { id: session.attributes.payments[0]!.id, amountCentavos: 40_000, currency: "PHP", method: "gcash" };
     expect(await settleOrder(session.id, orderId, payment)).toBe("paid");
   });
 
