@@ -48,7 +48,7 @@ export async function placeOrderAction(_previous: CheckoutState, form: FormData)
     });
   } catch (error) {
     if (!(error instanceof CheckoutError)) throw error;
-    return { message: error.message, reviewCart: ["empty", "unavailable", "price-changed"].includes(error.problem), values };
+    return { message: error.message, reviewCart: ["empty", "unavailable", "no-delivery", "price-changed"].includes(error.problem), values };
   }
   // Public pages normally refresh every five minutes. Selling the last one should show sooner.
   for (const slug of order.soldOutSlugs) revalidateTag(productTag(slug), "max");

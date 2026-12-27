@@ -12,6 +12,9 @@ const env = {
   PAYMONGO_WEBHOOK_SECRET: "whsk_fake",
   PAYMONGO_API_BASE: "http://127.0.0.1:54330",
   PHOTO_DIR: ".local/test-photos",
+  RESEND_API_KEY: "re_fake",
+  RESEND_API_BASE: "http://127.0.0.1:54330",
+  EMAIL_FROM: "Sureprise <test@example.test>",
 };
 
 const alias = {

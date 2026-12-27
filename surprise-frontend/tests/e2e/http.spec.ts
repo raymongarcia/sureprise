@@ -27,7 +27,7 @@ test("product API validates its input", async ({ request }) => {
 });
 
 test("private pages send visitors to login", async ({ request }) => {
-  for (const path of ["/account", "/checkout", "/seller", "/admin/sellers", "/admin/sellers/1", "/admin/sellers/1/document", "/orders/00000000-0000-4000-8000-000000000000"]) {
+  for (const path of ["/account", "/checkout", "/seller", "/seller/orders", "/seller/delivery", "/admin/sellers", "/admin/sellers/1", "/admin/sellers/1/document", "/orders/00000000-0000-4000-8000-000000000000"]) {
     const response = await request.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(307);
     expect(response.headers().location, path).toContain("/login?next=");
@@ -50,7 +50,11 @@ test("webhook and maintenance endpoints reject unsigned calls", async ({ request
   const authorized = await request.get("/api/cron/maintenance", {
     headers: { Authorization: `Bearer ${E2E.appEnv.CRON_SECRET}` },
   });
-  expect(await authorized.json()).toEqual({ releasedOrders: expect.any(Number), endedSales: expect.any(Number) });
+  expect(await authorized.json()).toEqual({
+    releasedOrders: expect.any(Number),
+    endedSales: expect.any(Number),
+    emailedSellers: expect.any(Number),
+  });
 });
 
 test("security headers are present", async ({ request }) => {

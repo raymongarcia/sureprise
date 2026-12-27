@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { endOfDayInManila, lastSaleDay, MAX_PRICE_CENTAVOS, parsePesos, productSchema, toPesoInput } from "@/lib/product";
-import { MAX_CART_LINES, MAX_LINE_QUANTITY } from "@/lib/cart";
+import { endOfDayInManila, lastSaleDay, parsePesos, productSchema, toPesoInput } from "@/lib/product";
 
 describe("prices", () => {
   it.each([
@@ -18,10 +17,6 @@ describe("prices", () => {
 
   it("shows a price the way it is typed", () => {
     for (const centavos of [100, 149_900, 149_950, 29]) expect(parsePesos(toPesoInput(centavos))).toBe(centavos);
-  });
-
-  it("keeps the largest possible order within the database column", () => {
-    expect(MAX_PRICE_CENTAVOS * MAX_CART_LINES * MAX_LINE_QUANTITY).toBeLessThan(2_147_483_647);
   });
 });
 

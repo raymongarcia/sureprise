@@ -32,7 +32,8 @@ Set `TEST_REDIS_URL` to run the rate limit and browser tests with a real Redis.
 
 ## Sellers and admins
 
-People apply at `/sell`. Once approved, they manage their products, photos, stock and sales at `/seller`. An admin reviews applications at `/admin/sellers`, reached from the Account page. To make someone
+People apply at `/sell`. Once approved, they manage their products, orders and delivery
+fees at `/seller`. An admin reviews applications at `/admin/sellers`, reached from the Account page. To make someone
 an admin, have them register and confirm their email, then run:
 
 ```sh
@@ -46,7 +47,8 @@ the database in `DATABASE_URL`.
 
 ## Delivery fees
 
-Fees depend on the province: one for Metro Manila, one for everywhere else. The starting fees are examples.
+Each seller sets their own fees at `/seller/delivery`: one for Metro Manila, one for everywhere else. Sellers who have not
+done so use the standard fees, which start as examples:
 
 ```sh
 npm run delivery                                   # shows the current fees
@@ -65,11 +67,11 @@ These change the database in `DATABASE_URL`. For the live shop, run them with it
 4. Run `npm run db:migrate` with `DATABASE_URL_DIRECT` set to Neon's direct (not pooled) connection string.
 5. In PayMongo, add the webhook `<APP_URL>/api/webhooks/paymongo` for `checkout_session.payment.paid`, and put its secret in `PAYMONGO_WEBHOOK_SECRET`.
 6. Register on the live site and make yourself an admin with `npm run admin`.
-7. Set the real delivery fees with `npm run delivery`.
+7. Set the real standard delivery fees with `npm run delivery`.
 8. Buy something with a test key before switching to live keys.
 
 `vercel.json` runs maintenance once a day, the most the free plan allows. On a paid plan change the schedule to
-`*/5 * * * *`, so unpaid orders are closed and missed payment notifications recovered within minutes.
+`*/5 * * * *`, so unpaid orders are closed, and missed payment notifications and emails recovered, within minutes.
 
 ## Where things are
 

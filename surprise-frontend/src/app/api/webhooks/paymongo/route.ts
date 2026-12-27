@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { emailNewOrders } from "@/server/fulfilment";
 import { settleOrder } from "@/server/orders";
 import { isValidSignature, readPaidEvent } from "@/server/paymongo";
 
@@ -13,6 +15,7 @@ export async function POST(request: Request) {
   if (!event) return Response.json({ result: "ignored" });
   const { session, payment } = event;
   const result = await settleOrder(session.id, session.attributes.reference_number, payment);
+  if (result === "paid") after(() => emailNewOrders());
   if (result === "unknown-order") console.error("Payment received for an unknown order. Session:", session.id);
   return Response.json({ result });
 }

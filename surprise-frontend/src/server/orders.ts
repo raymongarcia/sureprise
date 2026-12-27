@@ -1,17 +1,18 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db, type Transaction } from "@/db";
-import { deliveryZones, orderItems, orders, products } from "@/db/schema";
+import { orderItems, orders, products, sellerOrders, sellers } from "@/db/schema";
 import type { CartLine } from "@/lib/cart";
-import { deliveryFee, zoneSlugFor, type Delivery, type DeliveryZone } from "@/lib/delivery";
+import { quoteDelivery, type Delivery } from "@/lib/delivery";
 import { currentPrice, visible } from "./catalog-queries";
-import { closeCheckoutSession, createCheckoutSession, type Payment } from "./paymongo";
+import { loadDeliveryFees } from "./delivery";
+import { closeCheckoutSession, createCheckoutSession, type Payment, type PaymentLine } from "./paymongo";
 
 const HOLD_MINUTES = 30;
 const MAX_PENDING_ORDERS = 3;
 
-export type CheckoutProblem = "empty" | "unavailable" | "price-changed" | "too-many-pending" | "payment-provider";
+export type CheckoutProblem = "empty" | "unavailable" | "no-delivery" | "price-changed" | "too-many-pending" | "payment-provider";
 
 export class CheckoutError extends Error {
   constructor(
@@ -55,25 +56,24 @@ function submissionKey({ formKey, lines, delivery }: PlaceOrderInput): string {
 type HeldOrder = {
   id: string;
   nextUrl: string | null;
-  deliveryFeeCentavos: number;
-  items: { name: string; unitPriceCentavos: number; quantity: number }[];
+  lines: PaymentLine[];
   soldOutSlugs: string[];
 };
 
-const zoneColumns = {
-  slug: deliveryZones.slug,
-  name: deliveryZones.name,
-  feeCentavos: deliveryZones.feeCentavos,
-  freeOverCentavos: deliveryZones.freeOverCentavos,
-};
-
-export function listDeliveryZones(): Promise<DeliveryZone[]> {
-  return db.select(zoneColumns).from(deliveryZones).orderBy(deliveryZones.feeCentavos);
-}
-
-export async function listPlaceholderZones(): Promise<string[]> {
-  const zones = await db.select({ name: deliveryZones.name }).from(deliveryZones).where(eq(deliveryZones.isPlaceholder, true));
-  return zones.map((zone) => zone.name);
+/** What PayMongo shows the buyer: every product, then delivery for each shop that charges for it. */
+async function paymentLines(tx: Transaction, orderId: string): Promise<PaymentLine[]> {
+  const items = await tx
+    .select({ name: orderItems.name, unitPriceCentavos: orderItems.unitPriceCentavos, quantity: orderItems.quantity })
+    .from(orderItems)
+    .where(eq(orderItems.orderId, orderId))
+    .orderBy(asc(orderItems.sellerId), asc(orderItems.productId));
+  const deliveries = await tx
+    .select({ shop: sellers.name, fee: sellerOrders.deliveryFeeCentavos })
+    .from(sellerOrders)
+    .innerJoin(sellers, eq(sellers.id, sellerOrders.sellerId))
+    .where(and(eq(sellerOrders.orderId, orderId), gt(sellerOrders.deliveryFeeCentavos, 0)))
+    .orderBy(asc(sellerOrders.sellerId));
+  return [...items, ...deliveries.map(({ shop, fee }) => ({ name: `Delivery by ${shop}`, unitPriceCentavos: fee, quantity: 1 }))];
 }
 
 /** Creates a pending order and takes its stock, or changes nothing. */
@@ -84,18 +84,12 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${input.userId}, 0))`);
 
     const [existing] = await tx
-      .select({
-        id: orders.id,
-        status: orders.status,
-        checkoutUrl: orders.checkoutUrl,
-        deliveryFeeCentavos: orders.deliveryFeeCentavos,
-      })
+      .select({ id: orders.id, status: orders.status, checkoutUrl: orders.checkoutUrl })
       .from(orders)
       .where(and(eq(orders.userId, input.userId), eq(orders.submissionKey, key)));
     if (existing) {
-      const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, existing.id));
       const nextUrl = existing.status === "pending" ? existing.checkoutUrl : `/orders/${existing.id}`;
-      return { id: existing.id, nextUrl, deliveryFeeCentavos: existing.deliveryFeeCentavos, items, soldOutSlugs: [] };
+      return { id: existing.id, nextUrl, lines: await paymentLines(tx, existing.id), soldOutSlugs: [] };
     }
 
     const [pending] = await tx
@@ -118,7 +112,13 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
         .update(products)
         .set({ stock: sql`${products.stock} - ${quantity}` })
         .where(and(eq(products.id, productId), visible, sql`${products.stock} >= ${quantity}`))
-        .returning({ slug: products.slug, name: products.name, unitPriceCentavos: currentPrice, stock: products.stock });
+        .returning({
+          slug: products.slug,
+          name: products.name,
+          sellerId: products.sellerId,
+          unitPriceCentavos: currentPrice,
+          stock: products.stock,
+        });
       if (!taken) {
         throw new CheckoutError(
           "unavailable",
@@ -127,20 +127,33 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
         );
       }
       if (taken.stock === 0) soldOutSlugs.push(taken.slug);
-      items.push({ orderId, productId, quantity, name: taken.name, unitPriceCentavos: taken.unitPriceCentavos });
+      const { name, sellerId, unitPriceCentavos } = taken;
+      items.push({ orderId, productId, quantity, name, sellerId, unitPriceCentavos });
     }
 
-    const zoneSlug = zoneSlugFor(input.delivery.province);
-    const [zone] = await tx.select(zoneColumns).from(deliveryZones).where(eq(deliveryZones.slug, zoneSlug));
-    if (!zone) throw new Error(`Delivery zone ${zoneSlug} is missing from the database`);
-
-    const productsCentavos = items.reduce((sum, item) => sum + item.unitPriceCentavos * item.quantity, 0);
-    const deliveryFeeCentavos = deliveryFee(zone, productsCentavos);
-    const totalCentavos = productsCentavos + deliveryFeeCentavos;
+    const productsBySeller = new Map<number, number>();
+    for (const { sellerId, unitPriceCentavos, quantity } of items) {
+      productsBySeller.set(sellerId, (productsBySeller.get(sellerId) ?? 0) + unitPriceCentavos * quantity);
+    }
+    const deliveryFees = await loadDeliveryFees([...productsBySeller.keys()], tx);
+    const shops = [...productsBySeller].map(([sellerId, productsCentavos]) => ({
+      sellerId,
+      productsCentavos,
+      delivery: deliveryFees.get(sellerId)!,
+    }));
+    const { fees, deliveryCentavos } = quoteDelivery(shops, input.delivery.province);
+    const parts = shops.map(({ sellerId, productsCentavos }) => {
+      const deliveryFeeCentavos = fees.get(sellerId);
+      if (deliveryFeeCentavos == null) {
+        throw new CheckoutError("no-delivery", "One of the shops does not deliver to this province. Choose another address or change your cart.");
+      }
+      return { orderId, sellerId, productsCentavos, deliveryFeeCentavos };
+    });
+    const totalCentavos = parts.reduce((sum, part) => sum + part.productsCentavos, 0) + deliveryCentavos;
     if (totalCentavos !== input.expectedTotalCentavos) {
       throw new CheckoutError(
         "price-changed",
-        "A price or the delivery fee changed while you were checking out. Please review your cart.",
+        "A price or a delivery fee changed while you were checking out. Please review your cart.",
       );
     }
 
@@ -149,13 +162,14 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
       userId: input.userId,
       submissionKey: key,
       totalCentavos,
-      deliveryFeeCentavos,
+      deliveryFeeCentavos: deliveryCentavos,
       ...input.delivery,
       giftMessage: input.delivery.giftMessage || null,
       expiresAt: sql`now() + make_interval(mins => ${HOLD_MINUTES})`,
     });
+    await tx.insert(sellerOrders).values(parts);
     await tx.insert(orderItems).values(items);
-    return { id: orderId, nextUrl: null, deliveryFeeCentavos, items, soldOutSlugs };
+    return { id: orderId, nextUrl: null, lines: await paymentLines(tx, orderId), soldOutSlugs };
   });
 }
 
@@ -270,8 +284,11 @@ export async function settleOrder(
         paidAt: sql`now()`,
       })
       .where(eq(orders.id, order.id));
-    if (matches) await addToProducts(tx, order.id, "salesCount");
-    else console.error(`Order ${order.id} needs attention: was ${order.status}, received ${payment.amountCentavos}`);
+    if (matches) {
+      await addToProducts(tx, order.id, "salesCount");
+      // From here on each seller can see their part and ship it.
+      await tx.update(sellerOrders).set({ status: "to_ship", paidAt: sql`now()` }).where(eq(sellerOrders.orderId, order.id));
+    } else console.error(`Order ${order.id} needs attention: was ${order.status}, received ${payment.amountCentavos}`);
     return status;
   });
 }
@@ -348,13 +365,12 @@ export function listOrders(userId: string) {
     .limit(50);
 }
 
-/** Returns the order only if it belongs to this user. */
+/** Returns the order, with a part for each shop, only if it belongs to this user. */
 export async function findOrder(userId: string, orderId: string) {
   const [order] = await db
     .select({
       ...summaryColumns,
       checkoutUrl: orders.checkoutUrl,
-      deliveryFeeCentavos: orders.deliveryFeeCentavos,
       recipientName: orders.recipientName,
       addressLine: orders.addressLine,
       city: orders.city,
@@ -364,6 +380,19 @@ export async function findOrder(userId: string, orderId: string) {
     .from(orders)
     .where(and(eq(orders.id, orderId), eq(orders.userId, userId)));
   if (!order) return null;
-  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(orderItems.productId);
-  return { ...order, items };
+  const parts = await db
+    .select({
+      sellerId: sellerOrders.sellerId,
+      shop: { name: sellers.name, slug: sellers.slug, open: sellers.approved },
+      status: sellerOrders.status,
+      deliveryFeeCentavos: sellerOrders.deliveryFeeCentavos,
+      trackingNote: sellerOrders.trackingNote,
+      shippedAt: sellerOrders.shippedAt,
+    })
+    .from(sellerOrders)
+    .innerJoin(sellers, eq(sellers.id, sellerOrders.sellerId))
+    .where(eq(sellerOrders.orderId, orderId))
+    .orderBy(asc(sellerOrders.sellerId));
+  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(asc(orderItems.productId));
+  return { ...order, parts: parts.map((part) => ({ ...part, items: items.filter((item) => item.sellerId === part.sellerId) })) };
 }

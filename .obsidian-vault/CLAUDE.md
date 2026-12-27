@@ -20,7 +20,7 @@ The app is in `surprise-frontend/`. Its `README.md` explains how to run, test an
 
 Update this section every time you return after a break. Thirty seconds here saves five minutes of re-orientation.
 
-Last updated: 2026-12-27 (rebuild and marketplace step 1 merged, step 2 on branch `seller-dashboard`)
+Last updated: 2026-12-27 (rebuild and marketplace steps 1 and 2 merged, step 3 on branch `orders-by-seller`)
 
 ### Built
 
@@ -29,14 +29,16 @@ Last updated: 2026-12-27 (rebuild and marketplace step 1 merged, step 2 on branc
 - Cart, checkout, delivery fee by area, stock holds, PayMongo payment, order pages
 - Marketplace step 1: seller applications, admin approval and suspension, shop pages, products owned by sellers
 - Marketplace step 2: seller dashboard with products, photos, stock and sales
+- Marketplace step 3: cart, delivery fees and orders split by seller, shipping status, emails to sellers and buyers
 - Scheduled maintenance: closes unpaid orders, recovers missed payments, ends sales
 
 ### In progress
 
-Marketplace (ADR 0006), steps 1 and 2 of 5 done. Next is step 3: cart, delivery fees and orders split by seller. Then
-(4) admin page, commission and payout report, (5) security and load tests.
+Marketplace (ADR 0006), steps 1 to 3 of 5 done. Next is step 4: admin page for orders, commission and payout report. Then
+(5) security and load tests.
 
-Do not launch before step 3. Sellers can list products and buyers can pay, but sellers cannot see their orders yet.
+Do not launch before step 4. Nobody can see what each seller is owed, or handle problem orders and refunds, except in the
+database and at PayMongo.
 
 ### Broken / Blocked
 
@@ -46,9 +48,9 @@ Do not launch before step 3. Sellers can list products and buyers can pay, but s
 ### Not yet implemented or verified
 
 - Not verified: the real PayMongo API and webhook, Vercel Blob and Redis (tests use stand-ins)
-- Sellers cannot see their orders yet. Admins can only manage sellers, not products or orders
+- Admins can only manage sellers, not products or orders. Nothing can be cancelled or refunded from the site
 - The tax and liability rules for marketplaces need checking with an accountant
-- Delivery fees are examples (100 and 200 pesos). Set real ones with `npm run delivery`
+- The standard delivery fees are examples (100 and 200 pesos). Set real ones with `npm run delivery`
 - The sample products have no photos. No reviews, blog or map
 - Footer pages (terms, privacy, FAQs and others) have no content
 
@@ -63,6 +65,7 @@ These are settled. Do not reopen them without a good reason. ADRs live in `.obsi
 - Delivery is charged by area, with amounts the seller sets (ADR 0005).
 - Marketplace where an admin approves each seller (ADR 0006).
 - Sellers manage their own products, and saving refreshes only their pages (ADR 0007).
+- A buyer pays once, and the order splits into a part for each seller (ADR 0008).
 
 ## File Map
 

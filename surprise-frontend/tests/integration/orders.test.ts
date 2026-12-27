@@ -27,7 +27,7 @@ afterAll(async () => {
 beforeEach(async () => {
   Object.assign(paymongo.state, { failCreate: false, createDelayMs: 0 });
   await emptyDatabase();
-  // Most tests are about stock and payment, so delivery is free unless a test sets a fee.
+  // Most tests are about stock and payment, so the standard delivery is free unless a test sets a fee.
   await db.update(deliveryZones).set({ feeCentavos: 0, freeOverCentavos: null });
 });
 
@@ -164,7 +164,7 @@ it("charges the sale price until the sale ends, then the regular price", async (
   });
 });
 
-describe("delivery fee", () => {
+describe("standard delivery fee", () => {
   const setZone = (slug: string, feeCentavos: number, freeOverCentavos: number | null = null) =>
     db.update(deliveryZones).set({ feeCentavos, freeOverCentavos }).where(eq(deliveryZones.slug, slug));
   const manila = { ...delivery, city: "Makati", province: "Metro Manila" };
@@ -229,7 +229,7 @@ describe("payment", () => {
   it("shows an order only to its owner", async () => {
     const userId = await addUser();
     const { orderId } = await buy(userId, await addProduct());
-    expect(await findOrder(userId, orderId)).toMatchObject({ id: orderId, items: [{ quantity: 1 }] });
+    expect(await findOrder(userId, orderId)).toMatchObject({ id: orderId, parts: [{ items: [{ quantity: 1 }] }] });
     expect(await findOrder(await addUser(), orderId)).toBeNull();
   });
 });

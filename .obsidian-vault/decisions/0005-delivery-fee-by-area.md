@@ -23,5 +23,6 @@ seller has to be able to change it. Whether large orders get free delivery is al
 ## Consequences
 
 - The starting fees (100 and 200 pesos) are examples. The server warns when it starts until real ones are set.
-- "The seller" here means Sureprise. Since ADR 0006 there are many sellers, and each will get their own fees in step 3.
+- "The seller" here means Sureprise. Since ADR 0008 each seller has their own fees, and the fees described
+  here are the standard ones for sellers who have not set any.
 - Splitting provinces into more areas means adding rows and extending `zoneSlugFor`.
