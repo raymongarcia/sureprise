@@ -1,30 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { Client } from "pg";
+import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
-import { closeWindows, newAccount } from "./helpers";
-import { E2E } from "./settings";
-
-async function query(text: string, values: unknown[] = []) {
-  const client = new Client({ connectionString: E2E.appEnv.DATABASE_URL });
-  await client.connect();
-  try {
-    return (await client.query(text, values)).rows;
-  } finally {
-    await client.end();
-  }
-}
-
-/** Signs in a new account that already has an approved shop. Applying is covered in sellers.spec.ts. */
-async function newSeller(browser: Browser) {
-  const { page, email } = await newAccount(browser);
-  const slug = `shop-${randomUUID()}`;
-  await query(
-    `INSERT INTO sellers (owner_id, slug, name, status, approved) SELECT id, $2, $2, 'approved', true FROM users WHERE email = $1`,
-    [email, slug],
-  );
-  return { page, slug };
-}
+import { closeWindows, newSeller, query } from "./helpers";
 
 const photo = async (width: number, height: number, background = "tomato") => ({
   name: "photo.jpg",

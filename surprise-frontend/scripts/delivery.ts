@@ -1,4 +1,4 @@
-// Shows or changes delivery fees. Amounts are in pesos.
+// Shows or changes the standard delivery fees, which apply to sellers who have not set their own. Amounts are in pesos.
 //   npm run delivery                                   shows the current fees
 //   npm run delivery metro-manila 120                  sets the fee
 //   npm run delivery metro-manila 120 free-over 2000   also makes delivery free from 2,000 pesos of products
@@ -36,7 +36,7 @@ async function main() {
       if (rowCount === 0) throw new Error(`There is no area called "${slug}". Run "npm run delivery" to see them.`);
     }
     const { rows } = await client.query("SELECT * FROM delivery_zones ORDER BY fee_centavos");
-    console.log(`Delivery fees in ${new URL(process.env.DATABASE_URL).hostname}:`);
+    console.log(`Standard delivery fees in ${new URL(process.env.DATABASE_URL).hostname}:`);
     for (const row of rows) {
       const free = row.free_over_centavos === null ? "never free" : `free from ${row.free_over_centavos / 100} pesos`;
       const note = row.is_placeholder ? "  <- example, not a real price yet" : "";

@@ -4,24 +4,20 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatPeso } from "@/lib/money";
 import { countOwnProducts, listOwnProducts } from "@/server/seller-products";
+import { ShopHeader } from "./shop-header";
 
 export async function Dashboard({ shop, before }: { shop: { id: number; slug: string; name: string }; before?: number }) {
   const [{ products, nextBefore }, total] = await Promise.all([listOwnProducts(shop.id, before), countOwnProducts(shop.id)]);
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">{shop.name}</h1>
-          <Link href={`/shops/${shop.slug}`} className="text-sm underline">
-            See your shop page
-          </Link>
-        </div>
-        <Button variant="brand" asChild>
-          <Link href="/seller/products/new">Add a product</Link>
-        </Button>
-      </div>
+      <ShopHeader shop={shop} current="products" />
       <Card className="px-4 py-2 sm:px-6">
-        <h2 className="py-4 font-bold">Your products ({total})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-4 py-3">
+          <h2 className="font-bold">Your products ({total})</h2>
+          <Button variant="brand" asChild>
+            <Link href="/seller/products/new">Add a product</Link>
+          </Button>
+        </div>
         {products.length === 0 ? (
           <p className="border-t py-10 text-center text-muted-foreground">Add your first product so buyers can find it.</p>
         ) : (

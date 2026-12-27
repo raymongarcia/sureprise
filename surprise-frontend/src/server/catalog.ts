@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { Cursor, Sort } from "@/lib/catalog-params";
 import * as queries from "./catalog-queries";
+import { loadDeliveryFees } from "./delivery";
 import { findShop } from "./sellers";
 
 // Every public page reads the catalog through these cached functions. Prices and stock shown on public pages
@@ -11,6 +12,8 @@ const CATALOG_LIFE = { stale: 300, revalidate: 300, expire: 86_400 };
 
 export const productTag = (slug: string) => `product:${slug}`;
 export const shopTag = (sellerId: number) => `shop:${sellerId}`;
+/** Separate from shopTag, because every product page of the shop shows the fees. */
+export const deliveryTag = (sellerId: number) => `delivery:${sellerId}`;
 
 export async function getCategories() {
   "use cache";
@@ -53,4 +56,11 @@ export async function getShop(slug: string) {
   cacheLife(CATALOG_LIFE);
   cacheTag("catalog");
   return findShop(slug);
+}
+
+export async function getDeliveryFees(sellerId: number) {
+  "use cache";
+  cacheLife(CATALOG_LIFE);
+  cacheTag("catalog", deliveryTag(sellerId));
+  return (await loadDeliveryFees([sellerId])).get(sellerId)!;
 }

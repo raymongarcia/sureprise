@@ -64,7 +64,7 @@ describe("private data", () => {
     const shop = await findShop(seller.slug);
     const product = await findProduct(slug);
     expect(Object.keys(shop!).sort()).toEqual(["description", "id", "name", "slug"]);
-    expect(product!.shop).toEqual({ slug: seller.slug, name: "Rosa Gifts" });
+    expect(product!.shop).toEqual({ id: seller.id, slug: seller.slug, name: "Rosa Gifts" });
 
     const everythingPublic = JSON.stringify([shop, product, await listProducts({ sort: "newest" }), await findProductsById([productId]), await listShopSlugs(10)]);
     for (const value of [...Object.values(SECRET), seller.ownerId]) expect(everythingPublic).not.toContain(value);

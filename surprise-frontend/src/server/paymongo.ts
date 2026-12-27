@@ -45,16 +45,12 @@ async function request(method: "GET" | "POST", path: string, body?: unknown, ide
   return z.object({ data: sessionSchema }).parse(await response.json()).data;
 }
 
-export function createCheckoutSession(order: {
-  id: string;
-  items: { name: string; unitPriceCentavos: number; quantity: number }[];
-  deliveryFeeCentavos: number;
-}): Promise<CheckoutSession> {
+export type PaymentLine = { name: string; unitPriceCentavos: number; quantity: number };
+
+export function createCheckoutSession(order: { id: string; lines: PaymentLine[] }): Promise<CheckoutSession> {
   const { APP_URL, PAYMONGO_METHODS } = env();
-  const lines = [...order.items];
-  if (order.deliveryFeeCentavos > 0) lines.push({ name: "Delivery", unitPriceCentavos: order.deliveryFeeCentavos, quantity: 1 });
   const attributes = {
-    line_items: lines.map((item) => ({
+    line_items: order.lines.map((item) => ({
       name: item.name,
       amount: item.unitPriceCentavos,
       currency: "PHP",

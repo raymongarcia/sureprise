@@ -5,24 +5,26 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, SelectField } from "@/components/ui/field";
-import { deliveryFee, zoneSlugFor, type DeliveryZone } from "@/lib/delivery";
+import { areaFor, quoteDelivery, type ShopPart } from "@/lib/delivery";
 import { formatPeso } from "@/lib/money";
 import { PROVINCES } from "@/lib/provinces";
 import { placeOrderAction, type CheckoutState } from "./actions";
 
 type Props = {
   formKey: string;
-  items: { productId: number; name: string; quantity: number; totalCentavos: number }[];
-  productsCentavos: number;
-  zones: DeliveryZone[];
+  shops: (ShopPart & {
+    name: string;
+    items: { productId: number; name: string; quantity: number; totalCentavos: number }[];
+  })[];
 };
 
-export function CheckoutForm({ formKey, items, productsCentavos, zones }: Props) {
+export function CheckoutForm({ formKey, shops }: Props) {
   const [state, submit, pending] = useActionState<CheckoutState, FormData>(placeOrderAction, {});
   const [province, setProvince] = useState("");
-  const zone = province ? zones.find(({ slug }) => slug === zoneSlugFor(province)) : undefined;
-  const fee = zone && deliveryFee(zone, productsCentavos);
-  const total = fee === undefined ? undefined : productsCentavos + fee;
+  const quote = province ? quoteDelivery(shops, province) : undefined;
+  const notDelivering = shops.filter(({ sellerId }) => quote?.fees.get(sellerId) === null).map(({ name }) => name);
+  const productsCentavos = shops.reduce((sum, shop) => sum + shop.productsCentavos, 0);
+  const total = quote && notDelivering.length === 0 ? productsCentavos + quote.deliveryCentavos : undefined;
   const field = (name: keyof NonNullable<CheckoutState["values"]>) => ({
     name,
     defaultValue: state.values?.[name],
@@ -57,6 +59,16 @@ export function CheckoutForm({ formKey, items, productsCentavos, zones }: Props)
             </SelectField>
           </div>
           <Field label="Gift message (optional)" multiline maxLength={500} {...field("giftMessage")} />
+          {notDelivering.length > 0 && (
+            <p role="alert" className="text-sm text-destructive">
+              {new Intl.ListFormat("en").format(notDelivering)} {notDelivering.length === 1 ? "does" : "do"} not deliver to {province}. Choose another
+              address, or remove {notDelivering.length === 1 ? "its" : "their"} products from{" "}
+              <Link href="/cart" className="underline">
+                your cart
+              </Link>
+              .
+            </p>
+          )}
           {state.message && (
             <p role="alert" className="text-sm text-destructive">
               {state.message}{" "}
@@ -67,7 +79,7 @@ export function CheckoutForm({ formKey, items, productsCentavos, zones }: Props)
               )}
             </p>
           )}
-          <Button variant="brand" size="lg" className="w-full" disabled={pending}>
+          <Button variant="brand" size="lg" className="w-full" disabled={pending || notDelivering.length > 0}>
             {pending ? "Starting payment…" : total === undefined ? "Pay" : `Pay ${formatPeso(total)}`}
           </Button>
           <p className="text-center text-sm text-muted-foreground">You will pay on PayMongo. We hold your items for 30 minutes.</p>
@@ -75,24 +87,37 @@ export function CheckoutForm({ formKey, items, productsCentavos, zones }: Props)
       </Card>
       <Card className="h-fit p-6">
         <h2 className="mb-4 font-bold">Your order</h2>
-        <ul className="space-y-2 text-sm">
-          {items.map((item) => (
-            <li key={item.productId} className="flex justify-between gap-4">
-              <span>
-                {item.quantity} × {item.name}
-              </span>
-              <span className="tabular-nums">{formatPeso(item.totalCentavos)}</span>
-            </li>
-          ))}
-        </ul>
-        <div aria-live="polite" className="mt-4 space-y-2 border-t pt-4 text-sm">
-          <p className="flex justify-between gap-4">
-            <span>Delivery</span>
-            <span className="text-right tabular-nums">{fee === undefined ? "Choose a province" : fee === 0 ? "Free" : formatPeso(fee)}</span>
-          </p>
-          {zone?.freeOverCentavos != null && fee !== 0 && (
-            <p className="text-muted-foreground">Add {formatPeso(zone.freeOverCentavos - productsCentavos)} more for free delivery.</p>
-          )}
+        <div aria-live="polite" className="space-y-5 text-sm">
+          {shops.map((shop) => {
+            const fee = quote?.fees.get(shop.sellerId);
+            const freeOver = province ? shop.delivery[areaFor(province)]?.freeOverCentavos : undefined;
+            return (
+              <section key={shop.sellerId} className="space-y-2">
+                <h3 className="font-medium">{shop.name}</h3>
+                <ul className="space-y-2">
+                  {shop.items.map((item) => (
+                    <li key={item.productId} className="flex justify-between gap-4">
+                      <span>
+                        {item.quantity} × {item.name}
+                      </span>
+                      <span className="tabular-nums">{formatPeso(item.totalCentavos)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="flex justify-between gap-4 text-muted-foreground">
+                  <span>Delivery</span>
+                  <span className="text-right tabular-nums">
+                    {fee === undefined ? "Choose a province" : fee === null ? "Not available" : fee === 0 ? "Free" : formatPeso(fee)}
+                  </span>
+                </p>
+                {freeOver != null && !!fee && (
+                  <p className="text-muted-foreground">Add {formatPeso(freeOver - shop.productsCentavos)} more from this shop for free delivery.</p>
+                )}
+              </section>
+            );
+          })}
+        </div>
+        <div className="mt-4 border-t pt-4">
           <p className="flex justify-between gap-4 text-base font-bold">
             <span>Total</span>
             <span className="tabular-nums">{total === undefined ? "–" : formatPeso(total)}</span>

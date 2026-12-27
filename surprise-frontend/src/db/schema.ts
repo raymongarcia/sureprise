@@ -222,7 +222,7 @@ export const products = pgTable(
 
 // --- Delivery ---
 
-/** What delivery costs per area. The seller changes these with `npm run delivery`. */
+/** Standard delivery fees per area, for sellers who have not set their own. Changed with `npm run delivery`. */
 export const deliveryZones = pgTable(
   "delivery_zones",
   {
@@ -231,12 +231,33 @@ export const deliveryZones = pgTable(
     feeCentavos: integer("fee_centavos").notNull(),
     /** Delivery is free when the products cost at least this much. Null means never. */
     freeOverCentavos: integer("free_over_centavos"),
-    /** True until the seller sets a real price. The server warns about these when it starts. */
+    /** True until a real price is set. The server warns about these when it starts. */
     isPlaceholder: boolean("is_placeholder").notNull().default(true),
   },
   (t) => [
     check("delivery_zones_fee_not_negative", sql`${t.feeCentavos} >= 0`),
     check("delivery_zones_free_over_positive", sql`${t.freeOverCentavos} > 0`),
+  ],
+);
+
+/** A seller's own fees. They have either no rows, and the standard fees apply, or one row per area. */
+export const sellerDeliveryFees = pgTable(
+  "seller_delivery_fees",
+  {
+    sellerId: integer("seller_id")
+      .notNull()
+      .references(() => sellers.id, { onDelete: "cascade" }),
+    zoneSlug: text("zone_slug")
+      .notNull()
+      .references(() => deliveryZones.slug),
+    /** Null means the seller does not deliver there. */
+    feeCentavos: integer("fee_centavos"),
+    freeOverCentavos: integer("free_over_centavos"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sellerId, t.zoneSlug] }),
+    check("seller_delivery_fee_not_negative", sql`${t.feeCentavos} >= 0`),
+    check("seller_delivery_free_over_positive", sql`${t.freeOverCentavos} > 0`),
   ],
 );
 
@@ -257,7 +278,7 @@ export const orders = pgTable(
       .notNull()
       .references(() => users.id),
     status: orderStatus().notNull().default("pending"),
-    /** Products plus delivery: exactly what the buyer pays. */
+    /** Products plus delivery from every seller: exactly what the buyer pays. */
     totalCentavos: integer("total_centavos").notNull(),
     deliveryFeeCentavos: integer("delivery_fee_centavos").notNull().default(0),
     /** Identifies one submission of the checkout form, so a double click cannot create two orders. */
@@ -284,6 +305,41 @@ export const orders = pgTable(
   ],
 );
 
+export const fulfilmentStatus = pgEnum("fulfilment_status", [
+  "unpaid", // the seller cannot see it yet
+  "to_ship",
+  "shipped",
+  "received", // the buyer said so
+]);
+
+/** One seller's part of an order. The buyer pays once, and each seller ships their own part. */
+export const sellerOrders = pgTable(
+  "seller_orders",
+  {
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    sellerId: integer("seller_id")
+      .notNull()
+      .references(() => sellers.id),
+    status: fulfilmentStatus().notNull().default("unpaid"),
+    productsCentavos: integer("products_centavos").notNull(),
+    deliveryFeeCentavos: integer("delivery_fee_centavos").notNull(),
+    /** Courier and tracking number, in the seller's words. The buyer sees it. */
+    trackingNote: text("tracking_note"),
+    paidAt: instant("paid_at"),
+    shippedAt: instant("shipped_at"),
+    receivedAt: instant("received_at"),
+    /** When the seller was emailed about it. */
+    notifiedAt: instant("notified_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orderId, t.sellerId] }),
+    index("seller_orders_seller_idx").on(t.sellerId, t.status, t.paidAt),
+    index("seller_orders_not_notified_idx").on(t.paidAt).where(sql`${t.status} = 'to_ship' and ${t.notifiedAt} is null`),
+  ],
+);
+
 /** Name and price are copied from the product so later catalog edits never rewrite past orders. */
 export const orderItems = pgTable(
   "order_items",
@@ -294,12 +350,18 @@ export const orderItems = pgTable(
     productId: integer("product_id")
       .notNull()
       .references(() => products.id),
+    sellerId: integer("seller_id").notNull(),
     name: text().notNull(),
     unitPriceCentavos: integer("unit_price_centavos").notNull(),
     quantity: integer().notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.orderId, t.productId] }),
+    foreignKey({
+      name: "order_items_seller_order_fk",
+      columns: [t.orderId, t.sellerId],
+      foreignColumns: [sellerOrders.orderId, sellerOrders.sellerId],
+    }).onDelete("cascade"),
     index("order_items_product_idx").on(t.productId),
     check("order_items_quantity_positive", sql`${t.quantity} > 0`),
   ],

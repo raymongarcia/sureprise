@@ -113,7 +113,7 @@ export type ProductDetail = ProductCard & {
   description: string;
   stock: number;
   category: { slug: string; name: string };
-  shop: { slug: string; name: string };
+  shop: { id: number; slug: string; name: string };
 };
 
 export async function findProduct(slug: string): Promise<ProductDetail | null> {
@@ -123,7 +123,7 @@ export async function findProduct(slug: string): Promise<ProductDetail | null> {
       description: products.description,
       stock: products.stock,
       category: { slug: categories.slug, name: categories.name },
-      shop: { slug: sellers.slug, name: sellers.name },
+      shop: { id: sellers.id, slug: sellers.slug, name: sellers.name },
     })
     .from(products)
     .innerJoin(categories, eq(categories.id, products.categoryId))
@@ -134,13 +134,16 @@ export async function findProduct(slug: string): Promise<ProductDetail | null> {
   return { ...toCard(row), description, stock, category, shop };
 }
 
-export async function findProductsById(ids: number[]): Promise<(ProductCard & { stock: number })[]> {
+export type CartProduct = ProductCard & { stock: number; shop: { id: number; slug: string; name: string } };
+
+export async function findProductsById(ids: number[]): Promise<CartProduct[]> {
   if (ids.length === 0) return [];
   const rows = await db
-    .select({ ...cardColumns, stock: products.stock })
+    .select({ ...cardColumns, stock: products.stock, shop: { id: sellers.id, slug: sellers.slug, name: sellers.name } })
     .from(products)
+    .innerJoin(sellers, eq(sellers.id, products.sellerId))
     .where(and(inArray(products.id, ids), visible));
-  return rows.map((row) => ({ ...toCard(row), stock: row.stock }));
+  return rows.map((row) => ({ ...toCard(row), stock: row.stock, shop: row.shop }));
 }
 
 export async function listPopularSlugs(limit: number): Promise<string[]> {

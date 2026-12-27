@@ -9,10 +9,10 @@ export async function register() {
   const missing = missingForProduction(current);
   if (missing.length > 0) console.error(`Not ready for customers. Missing settings: ${missing.join(", ")}`);
 
-  const { listPlaceholderZones } = await import("@/server/orders");
+  const { listPlaceholderZones } = await import("@/server/delivery");
   // Only a reminder, so a database that is still starting must not stop the server.
   const placeholders = await listPlaceholderZones().catch(() => []);
   if (placeholders.length > 0) {
-    console.error(`Not ready for customers. Delivery fees are still examples: ${placeholders.join(", ")}. Set them with "npm run delivery".`);
+    console.error(`Not ready for customers. The standard delivery fees are still examples: ${placeholders.join(", ")}. Set them with "npm run delivery".`);
   }
 }

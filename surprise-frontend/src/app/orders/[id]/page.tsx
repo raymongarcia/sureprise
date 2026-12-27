@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
 import { RememberSignedIn } from "@/components/remember-signed-in";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { formatDate } from "@/lib/dates";
 import { formatPeso } from "@/lib/money";
-import { ORDER_STATUS } from "@/lib/order-status";
+import { FULFILMENT, ORDER_STATUS } from "@/lib/order-status";
 import { findOrder } from "@/server/orders";
 import { requireUser } from "@/server/session";
+import { confirmReceivedAction } from "./actions";
 import { ClearCartOnce, RefreshWhilePending } from "./order-effects";
 
 // Prefetching a link to this page loads only its static shell. Without this, the links in the header and
@@ -52,24 +55,13 @@ async function Order({ params, searchParams }: Props) {
           <a href={order.checkoutUrl}>{returnedFromPayment ? "Payment did not go through? Try again" : "Pay now"}</a>
         </Button>
       )}
-      <ul className="divide-y border-y text-sm">
-        {order.items.map((item) => (
-          <li key={item.productId} className="flex justify-between gap-4 py-3">
-            <span>
-              {item.quantity} × {item.name}
-            </span>
-            <span className="tabular-nums">{formatPeso(item.unitPriceCentavos * item.quantity)}</span>
-          </li>
-        ))}
-        <li className="flex justify-between gap-4 py-3">
-          <span>Delivery</span>
-          <span className="tabular-nums">{order.deliveryFeeCentavos === 0 ? "Free" : formatPeso(order.deliveryFeeCentavos)}</span>
-        </li>
-        <li className="flex justify-between gap-4 py-3 text-base font-bold">
-          <span>Total</span>
-          <span className="tabular-nums">{formatPeso(order.totalCentavos)}</span>
-        </li>
-      </ul>
+      {order.parts.map((part) => (
+        <OrderPart key={part.sellerId} orderId={order.id} part={part} />
+      ))}
+      <p className="flex justify-between gap-4 border-t pt-4 font-bold">
+        <span>Total</span>
+        <span className="tabular-nums">{formatPeso(order.totalCentavos)}</span>
+      </p>
       <div className="text-sm">
         <h2 className="font-bold">Delivering to</h2>
         <p className="mt-1">
@@ -79,5 +71,53 @@ async function Order({ params, searchParams }: Props) {
       </div>
       <p className="text-xs text-muted-foreground">Order {order.id}</p>
     </div>
+  );
+}
+
+type Part = NonNullable<Awaited<ReturnType<typeof findOrder>>>["parts"][number];
+
+function OrderPart({ orderId, part }: { orderId: string; part: Part }) {
+  return (
+    <section aria-labelledby={`shop-${part.sellerId}`} className="rounded-md border p-4 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <h2 id={`shop-${part.sellerId}`} className="font-bold">
+          {part.shop.open ? (
+            <Link href={`/shops/${part.shop.slug}`} className="hover:underline">
+              {part.shop.name}
+            </Link>
+          ) : (
+            part.shop.name
+          )}
+        </h2>
+        {part.status !== "unpaid" && <p className="font-medium">{FULFILMENT[part.status].buyer}</p>}
+      </div>
+      <ul className="mt-3 space-y-2">
+        {part.items.map((item) => (
+          <li key={item.productId} className="flex justify-between gap-4">
+            <span>
+              {item.quantity} × {item.name}
+            </span>
+            <span className="tabular-nums">{formatPeso(item.unitPriceCentavos * item.quantity)}</span>
+          </li>
+        ))}
+        <li className="flex justify-between gap-4 text-muted-foreground">
+          <span>Delivery</span>
+          <span className="tabular-nums">{part.deliveryFeeCentavos === 0 ? "Free" : formatPeso(part.deliveryFeeCentavos)}</span>
+        </li>
+      </ul>
+      {part.shippedAt && (
+        <div className="mt-4 border-t pt-4">
+          <p>Sent on {formatDate(part.shippedAt)}</p>
+          {part.trackingNote && <p className="mt-1 whitespace-pre-line break-words">{part.trackingNote}</p>}
+          {part.status === "shipped" && (
+            <form action={confirmReceivedAction} className="mt-3">
+              <input type="hidden" name="orderId" value={orderId} />
+              <input type="hidden" name="sellerId" value={part.sellerId} />
+              <Button variant="outline">I received this</Button>
+            </form>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

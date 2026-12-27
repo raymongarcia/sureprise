@@ -21,7 +21,7 @@ export async function startMockServices(options: { port: number; webhookUrl?: st
   const sessions = new Map<string, Session>();
   const byIdempotencyKey = new Map<string, Session>();
   const emails: { to: string; subject: string; text: string }[] = [];
-  const state = { failCreate: false, createDelayMs: 0 };
+  const state = { failCreate: false, createDelayMs: 0, failEmails: false };
 
   const total = (session: Session) =>
     session.attributes.line_items.reduce((sum, item) => sum + item.amount * item.quantity, 0);
@@ -73,6 +73,7 @@ export async function startMockServices(options: { port: number; webhookUrl?: st
 
     if (route === "GET /ready") return json(200, { ready: true });
     if (route === "POST /emails") {
+      if (state.failEmails) return json(500, {});
       emails.push(JSON.parse(body));
       return json(200, { id: randomUUID() });
     }
@@ -130,5 +131,5 @@ export async function startMockServices(options: { port: number; webhookUrl?: st
     });
   });
   await new Promise<void>((resolve) => server.listen(options.port, "127.0.0.1", resolve));
-  return { base, sessions, state, pay, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { base, sessions, emails, state, pay, close: () => new Promise((resolve) => server.close(resolve)) };
 }

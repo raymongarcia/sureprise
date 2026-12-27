@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { RememberSignedIn } from "@/components/remember-signed-in";
 import { loadCart } from "@/server/cart";
-import { listDeliveryZones } from "@/server/orders";
+import { loadDeliveryFees } from "@/server/delivery";
 import { requireUser } from "@/server/session";
 import { CheckoutForm } from "./checkout-form";
 
@@ -26,21 +26,26 @@ export default function CheckoutPage() {
 
 async function Checkout() {
   await requireUser("/checkout");
-  const [{ items, totalCentavos, ready }, zones] = await Promise.all([loadCart(), listDeliveryZones()]);
+  const { shops, ready } = await loadCart();
   if (!ready) redirect("/cart");
+  const delivery = await loadDeliveryFees(shops.map(({ shop }) => shop.id));
   return (
     <>
       <RememberSignedIn />
       <CheckoutForm
         formKey={crypto.randomUUID()}
-        items={items.map(({ productId, quantity, product }) => ({
-          productId,
-          quantity,
-          name: product?.name ?? "",
-          totalCentavos: (product?.priceCentavos ?? 0) * quantity,
+        shops={shops.map(({ shop, items, productsCentavos }) => ({
+          sellerId: shop.id,
+          name: shop.name,
+          productsCentavos,
+          delivery: delivery.get(shop.id)!,
+          items: items.map(({ productId, quantity, product }) => ({
+            productId,
+            quantity,
+            name: product.name,
+            totalCentavos: product.priceCentavos * quantity,
+          })),
         }))}
-        productsCentavos={totalCentavos}
-        zones={zones}
       />
     </>
   );

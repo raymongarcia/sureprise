@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { env } from "@/lib/env";
+import { emailNewOrders } from "@/server/fulfilment";
 import { endFinishedSales, releaseOverdueOrders } from "@/server/orders";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -13,5 +14,6 @@ export async function GET(request: Request) {
   }
   const releasedOrders = await releaseOverdueOrders({ limit: 50 });
   const endedSales = await endFinishedSales();
-  return Response.json({ releasedOrders, endedSales });
+  const emailedSellers = await emailNewOrders();
+  return Response.json({ releasedOrders, endedSales, emailedSellers });
 }

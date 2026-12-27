@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Page } from "@playwright/test";
+import { Client } from "pg";
 import { E2E } from "./settings";
 
 export const PASSWORD = "correct horse battery";
@@ -44,4 +45,26 @@ export async function newAccount(browser: Browser) {
   await page.goto(await linkFromEmail(email, "Confirm your email for Sureprise"));
   await expect(page.getByRole("heading", { name: "Hi, Maria Santos" })).toBeVisible();
   return { page, email };
+}
+
+/** Runs SQL on the test database, for setting up what a test is not about. */
+export async function query(text: string, values: unknown[] = []) {
+  const client = new Client({ connectionString: E2E.appEnv.DATABASE_URL });
+  await client.connect();
+  try {
+    return (await client.query(text, values)).rows;
+  } finally {
+    await client.end();
+  }
+}
+
+/** Signs in a new account that already has an approved shop. Applying is covered in sellers.spec.ts. */
+export async function newSeller(browser: Browser) {
+  const { page, email } = await newAccount(browser);
+  const slug = `shop-${randomUUID()}`;
+  await query(
+    `INSERT INTO sellers (owner_id, slug, name, status, approved) SELECT id, $2, $2, 'approved', true FROM users WHERE email = $1`,
+    [email, slug],
+  );
+  return { page, slug, email };
 }

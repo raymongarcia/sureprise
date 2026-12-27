@@ -6,7 +6,9 @@ import { Price } from "@/components/price";
 import { ProductImage } from "@/components/product-image";
 import { SaleCountdown } from "@/components/sale-countdown";
 import { Card } from "@/components/ui/card";
-import { getProduct } from "@/server/catalog";
+import { AREAS } from "@/lib/delivery";
+import { formatPeso } from "@/lib/money";
+import { getDeliveryFees, getProduct } from "@/server/catalog";
 import { listPopularSlugs } from "@/server/catalog-queries";
 
 export const ensureStatic = "navigation";
@@ -35,6 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ProductPage({ params }: Props) {
   const product = await loadProduct(params);
+  const delivery = await getDeliveryFees(product.shop.id);
   return (
     <div className="page-container py-10">
       <Card className="grid gap-8 overflow-hidden md:grid-cols-2">
@@ -59,6 +62,20 @@ export default async function ProductPage({ params }: Props) {
           <p className="whitespace-pre-line">{product.description}</p>
           {product.stock > 0 && product.stock <= LOW_STOCK && <p className="text-sm">Only {product.stock} left</p>}
           <AddToCart productId={product.id} stock={product.stock} />
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 border-t pt-4 text-sm">
+            {AREAS.map(({ slug, name }) => {
+              const fee = delivery[slug];
+              return (
+                <div key={slug} className="contents">
+                  <dt className="text-muted-foreground">Delivery to {slug === "provinces" ? "other provinces" : name}</dt>
+                  <dd>
+                    {fee === null ? "Not available" : fee.feeCentavos === 0 ? "Free" : formatPeso(fee.feeCentavos)}
+                    {fee && fee.feeCentavos > 0 && fee.freeOverCentavos !== null && `, free from ${formatPeso(fee.freeOverCentavos)}`}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
         </div>
       </Card>
     </div>
