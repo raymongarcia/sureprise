@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Sell on Sureprise", description: "Op
 const STEPS = [
   { title: "Apply", text: "Tell us about your business and upload your BIR Certificate of Registration. You need a confirmed Sureprise account." },
   { title: "We review it", text: "We read every application and email you our answer. If something is missing, you can correct it and apply again." },
-  { title: "Your shop opens", text: "Once you are approved, your shop gets its own page on Sureprise." },
+  { title: "Your shop opens", text: "Once you are approved, your shop gets its own page. Add your products with photos, prices and stock, and buyers can find them." },
 ];
 
 export default function SellPage() {

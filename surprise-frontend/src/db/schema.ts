@@ -209,7 +209,8 @@ export const products = pgTable(
       index("products_category_newest_idx").on(t.categoryId, t.id).where(visible),
       index("products_category_popular_idx").on(t.categoryId, t.salesCount, t.id).where(visible),
       index("products_category_price_idx").on(t.categoryId, t.priceCentavos, t.id).where(visible),
-      index("products_seller_newest_idx").on(t.sellerId, t.id).where(visible),
+      // Covers hidden products too: the seller's dashboard lists them, and suspending a seller updates them all.
+      index("products_seller_newest_idx").on(t.sellerId, t.id),
       index("products_seller_popular_idx").on(t.sellerId, t.salesCount, t.id).where(visible),
       index("products_seller_price_idx").on(t.sellerId, t.priceCentavos, t.id).where(visible),
       index("products_sale_idx").on(t.saleEndsAt).where(sql`${t.saleEndsAt} is not null`),

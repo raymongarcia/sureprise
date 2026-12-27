@@ -10,6 +10,7 @@ import { findShop } from "./sellers";
 const CATALOG_LIFE = { stale: 300, revalidate: 300, expire: 86_400 };
 
 export const productTag = (slug: string) => `product:${slug}`;
+export const shopTag = (sellerId: number) => `shop:${sellerId}`;
 
 export async function getCategories() {
   "use cache";
@@ -22,6 +23,7 @@ export async function getProducts(options: { categoryId?: number; sellerId?: num
   "use cache";
   cacheLife(CATALOG_LIFE);
   cacheTag("catalog");
+  if (options.sellerId !== undefined) cacheTag(shopTag(options.sellerId));
   return queries.listProducts(options);
 }
 

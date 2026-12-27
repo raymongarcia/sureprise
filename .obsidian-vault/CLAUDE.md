@@ -20,7 +20,7 @@ The app is in `surprise-frontend/`. Its `README.md` explains how to run, test an
 
 Update this section every time you return after a break. Thirty seconds here saves five minutes of re-orientation.
 
-Last updated: 2026-12-27 (rebuilt on branch `rebuild/next16-postgres`)
+Last updated: 2026-12-27 (rebuild and marketplace step 1 merged, step 2 on branch `seller-dashboard`)
 
 ### Built
 
@@ -28,12 +28,15 @@ Last updated: 2026-12-27 (rebuilt on branch `rebuild/next16-postgres`)
 - Accounts: register, confirm email, login, reset password, change name and password
 - Cart, checkout, delivery fee by area, stock holds, PayMongo payment, order pages
 - Marketplace step 1: seller applications, admin approval and suspension, shop pages, products owned by sellers
+- Marketplace step 2: seller dashboard with products, photos, stock and sales
 - Scheduled maintenance: closes unpaid orders, recovers missed payments, ends sales
 
 ### In progress
 
-Marketplace (ADR 0006), step 1 of 5 done. Next is step 2, the seller dashboard: products, photos, stock and sales. Then
-(3) cart, delivery fees and orders split by seller, (4) admin page, commission and payout report, (5) security and load tests.
+Marketplace (ADR 0006), steps 1 and 2 of 5 done. Next is step 3: cart, delivery fees and orders split by seller. Then
+(4) admin page, commission and payout report, (5) security and load tests.
+
+Do not launch before step 3. Sellers can list products and buyers can pay, but sellers cannot see their orders yet.
 
 ### Broken / Blocked
 
@@ -42,11 +45,11 @@ Marketplace (ADR 0006), step 1 of 5 done. Next is step 2, the seller dashboard: 
 
 ### Not yet implemented or verified
 
-- Not verified: the real PayMongo API and webhook, and Redis (tests use stand-ins)
-- Sellers cannot add products yet. Admins can only manage sellers, not products or orders
+- Not verified: the real PayMongo API and webhook, Vercel Blob and Redis (tests use stand-ins)
+- Sellers cannot see their orders yet. Admins can only manage sellers, not products or orders
 - The tax and liability rules for marketplaces need checking with an accountant
 - Delivery fees are examples (100 and 200 pesos). Set real ones with `npm run delivery`
-- No product photos, reviews, blog or map
+- The sample products have no photos. No reviews, blog or map
 - Footer pages (terms, privacy, FAQs and others) have no content
 
 ## Key Decisions Made
@@ -59,6 +62,7 @@ These are settled. Do not reopen them without a good reason. ADRs live in `.obsi
 - Orders hold stock before payment, and only the webhook marks them paid (ADR 0004).
 - Delivery is charged by area, with amounts the seller sets (ADR 0005).
 - Marketplace where an admin approves each seller (ADR 0006).
+- Sellers manage their own products, and saving refreshes only their pages (ADR 0007).
 
 ## File Map
 

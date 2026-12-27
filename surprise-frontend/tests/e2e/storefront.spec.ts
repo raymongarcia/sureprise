@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { E2E } from "./settings";
 
 test.beforeEach(({ page }) => {
   // Any uncaught error, including a hydration mismatch, fails the test.
@@ -96,6 +97,14 @@ test("browsing never asks the server for the cart or account", async ({ page }) 
   await page.waitForLoadState("networkidle");
   expect(prefetches).toBeGreaterThan(0);
   expect(dynamic).toEqual([]);
+});
+
+test("the signed-in header still fits on one line", async ({ page }) => {
+  await page.context().addCookies([{ name: "signed_in", value: "1", url: E2E.appUrl }]);
+  await page.goto("/");
+  const top = async (name: string) => (await page.getByRole("banner").getByRole("link", { name, exact: true }).boundingBox())!.y;
+  await expect(page.getByRole("banner").getByRole("link", { name: "Account" })).toBeVisible();
+  expect(Math.abs((await top("Account")) - (await top("Home")))).toBeLessThan(10);
 });
 
 test("no page scrolls sideways", async ({ page }) => {

@@ -32,7 +32,7 @@ Set `TEST_REDIS_URL` to run the rate limit and browser tests with a real Redis.
 
 ## Sellers and admins
 
-People apply at `/sell`. An admin reviews applications at `/admin/sellers`, reached from the Account page. To make someone
+People apply at `/sell`. Once approved, they manage their products, photos, stock and sales at `/seller`. An admin reviews applications at `/admin/sellers`, reached from the Account page. To make someone
 an admin, have them register and confirm their email, then run:
 
 ```sh
@@ -59,7 +59,7 @@ These change the database in `DATABASE_URL`. For the live shop, run them with it
 
 ## Put it online
 
-1. Create a Neon database, an Upstash Redis, a PayMongo account and a Resend account.
+1. Create a Neon database, an Upstash Redis, a PayMongo account and a Resend account. In Vercel, add a Blob store for product photos.
 2. In Vercel, import the repository with `surprise-frontend` as the root directory, in the region closest to the database.
 3. Add the settings from `.env.example`. The build reads the catalog, so `DATABASE_URL` must be available to it.
 4. Run `npm run db:migrate` with `DATABASE_URL_DIRECT` set to Neon's direct (not pooled) connection string.

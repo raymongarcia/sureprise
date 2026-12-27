@@ -11,14 +11,14 @@ const securityHeaders = [
   },
 ];
 
-// Hosts that product photos may be loaded from, e.g. "cdn.example.com,images.example.com".
-const imageHosts = (process.env.IMAGE_HOSTS ?? "").split(",").filter(Boolean);
+// Hosts that product photos may be loaded from: Vercel Blob, plus any in IMAGE_HOSTS.
+const imageHosts = ["*.public.blob.vercel-storage.com", ...(process.env.IMAGE_HOSTS ?? "").split(",").filter(Boolean)];
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
-  // Seller applications include a document of up to 3 MB.
+  // Seller applications and product photos are sent with their forms, up to 3 MB each.
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   images: {
     formats: ["image/avif", "image/webp"],

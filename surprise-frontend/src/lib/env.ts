@@ -19,6 +19,8 @@ const schema = z.object({
   RESEND_API_BASE: z.url().default("https://api.resend.com"),
   EMAIL_FROM: optional,
   CRON_SECRET: z.string().min(16).optional(),
+  BLOB_READ_WRITE_TOKEN: optional,
+  PHOTO_DIR: z.string().default(".local/photos"),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -49,6 +51,7 @@ export function missingForProduction(current: Env): string[] {
     "RESEND_API_KEY",
     "EMAIL_FROM",
     "CRON_SECRET",
+    "BLOB_READ_WRITE_TOKEN",
   ] as const;
   return required.filter((key) => !current[key]);
 }

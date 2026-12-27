@@ -61,6 +61,15 @@ test("buying: cart, register, confirm email, pay, order confirmed", async ({ pag
   await expect(page.getByRole("link", { name: /Paid.*₱599\.00/ })).toBeVisible();
 });
 
+test("labels belong to the visible form after moving between pages", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page.getByRole("heading", { name: "Register" })).toBeVisible();
+  await page.getByText("Password", { exact: true }).filter({ visible: true }).click();
+  await page.keyboard.type("typed after clicking the label");
+  await expect(page.getByLabel("Password").filter({ visible: true })).toHaveValue("typed after clicking the label");
+});
+
 test("resetting a password replaces the old one", async ({ page }) => {
   const email = `${randomUUID()}@example.test`;
   await register(page, email);

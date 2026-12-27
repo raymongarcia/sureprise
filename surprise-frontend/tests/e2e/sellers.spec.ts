@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { linkFromEmail, newAccount } from "./helpers";
+import { closeWindows, linkFromEmail, newAccount } from "./helpers";
 import { E2E } from "./settings";
 
 /** Runs the real `npm run admin` command against the test database. */
@@ -27,6 +27,8 @@ async function fillApplication(page: Page, shopName: string) {
 
 const document = (page: Page) => page.getByLabel("BIR Certificate of Registration (Form 2303)");
 const send = (page: Page) => page.getByRole("button", { name: "Send application" }).click();
+
+test.afterEach(closeWindows);
 
 test("a shop is applied for, corrected, approved and suspended", async ({ browser, request }) => {
   test.setTimeout(60_000);

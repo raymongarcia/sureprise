@@ -23,7 +23,7 @@ function describe(decision: Decision, shop: string, slug: string, reason: string
   const base = env().APP_URL;
   const shopLink = `${base}/shops/${slug}`;
   return {
-    approve: { subject: `${shop} is approved`, text: `Your shop is now open on Sureprise:\n${shopLink}` },
+    approve: { subject: `${shop} is approved`, text: `Your shop is now open on Sureprise:\n${shopLink}\n\nAdd your first product here:\n${base}/seller` },
     reject: { subject: `About your application for ${shop}`, text: `We could not approve your shop yet.\n\n${reason}\n\nCorrect your application and send it again here:\n${base}/seller` },
     suspend: { subject: `${shop} is suspended`, text: `Buyers can no longer see your shop or products.\n\n${reason}` },
     restore: { subject: `${shop} is open again`, text: `Buyers can see your shop and products again:\n${shopLink}` },

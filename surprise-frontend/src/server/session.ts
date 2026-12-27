@@ -2,7 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "./auth";
-import { isAdmin } from "./sellers";
+import { findSellerByOwner, isAdmin } from "./sellers";
 
 export type CurrentUser = { id: string; name: string; email: string };
 
@@ -19,4 +19,11 @@ export async function requireUser(returnTo: string): Promise<CurrentUser> {
 export async function requireAdmin(returnTo: string): Promise<CurrentUser> {
   const user = await requireUser(returnTo);
   return (await isAdmin(user.id)) ? user : notFound();
+}
+
+/** For the seller's own pages. Anyone without an open shop goes to /seller, which explains why. */
+export async function requireShop(returnTo: string): Promise<{ id: number; slug: string; name: string }> {
+  const user = await requireUser(returnTo);
+  const seller = await findSellerByOwner(user.id);
+  return seller?.status === "approved" ? { id: seller.id, slug: seller.slug, name: seller.name } : redirect("/seller");
 }
