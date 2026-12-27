@@ -61,6 +61,10 @@ async function Order({ params, searchParams }: Props) {
             <span className="tabular-nums">{formatPeso(item.unitPriceCentavos * item.quantity)}</span>
           </li>
         ))}
+        <li className="flex justify-between gap-4 py-3">
+          <span>Delivery</span>
+          <span className="tabular-nums">{order.deliveryFeeCentavos === 0 ? "Free" : formatPeso(order.deliveryFeeCentavos)}</span>
+        </li>
         <li className="flex justify-between gap-4 py-3 text-base font-bold">
           <span>Total</span>
           <span className="tabular-nums">{formatPeso(order.totalCentavos)}</span>

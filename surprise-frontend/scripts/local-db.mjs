@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 const PORT = "54329";
-const DATABASES = ["sureprise_dev", "sureprise_test"];
+const DATABASES = ["sureprise_dev", "sureprise_test", "sureprise_e2e"];
 const root = path.resolve(import.meta.dirname, "..", ".local");
 const data = path.join(root, "postgres");
 const exe = process.platform === "win32" ? ".exe" : "";

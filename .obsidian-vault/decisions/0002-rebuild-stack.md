@@ -25,7 +25,7 @@ offer merchant accounts.
 
 ## Consequences
 
-- No data was migrated from MongoDB. It was assumed to hold nothing worth keeping.
+- No data was migrated from MongoDB. The owner confirmed it held nothing worth keeping.
 - `MONGODB_URI`, `NEXTAUTH_*` and `MUX_*` in `.env.local` are no longer used.
 - `next-video` was removed: it brought vulnerable packages, and the video it showed was its own demo clip. The home
   page plays `NEXT_PUBLIC_HERO_VIDEO_URL` when that is set.

@@ -30,6 +30,19 @@ stops at the payment step. To test payments, put `PAYMONGO_SECRET_KEY` (an `sk_t
 
 Set `TEST_REDIS_URL` to run the rate limit and browser tests with a real Redis.
 
+## Delivery fees
+
+Fees depend on the province: one for Metro Manila, one for everywhere else. The starting fees are examples.
+
+```sh
+npm run delivery                                   # shows the current fees
+npm run delivery metro-manila 120                  # sets a fee, in pesos
+npm run delivery provinces 220 free-over 2000      # also makes delivery free from 2,000 pesos of products
+npm run delivery provinces 220 free-over none      # stops offering free delivery
+```
+
+These change the database in `DATABASE_URL`. For the live shop, run them with its connection string set.
+
 ## Put it online
 
 1. Create a Neon database, an Upstash Redis, a PayMongo account and a Resend account.
@@ -37,7 +50,8 @@ Set `TEST_REDIS_URL` to run the rate limit and browser tests with a real Redis.
 3. Add the settings from `.env.example`. The build reads the catalog, so `DATABASE_URL` must be available to it.
 4. Run `npm run db:migrate` with `DATABASE_URL_DIRECT` set to Neon's direct (not pooled) connection string.
 5. In PayMongo, add the webhook `<APP_URL>/api/webhooks/paymongo` for `checkout_session.payment.paid`, and put its secret in `PAYMONGO_WEBHOOK_SECRET`.
-6. Buy something with a test key before switching to live keys.
+6. Set the real delivery fees with `npm run delivery`.
+7. Buy something with a test key before switching to live keys.
 
 `vercel.json` runs maintenance once a day, the most the free plan allows. On a paid plan change the schedule to
 `*/5 * * * *`, so unpaid orders are closed and missed payment notifications recovered within minutes.

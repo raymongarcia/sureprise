@@ -34,6 +34,12 @@ describe("safeReturnPath", () => {
 
 it("formats centavos as pesos", () => expect(formatPeso(149905)).toBe("₱1,499.05"));
 
+it.each(["", "metro manila", "Narnia"])("does not deliver to %s", (province) => {
+  const address = { recipientName: "Ana", recipientPhone: "09171234567", addressLine: "1 Mabini St", city: "Cebu City" };
+  expect(deliverySchema.safeParse({ ...address, province }).success).toBe(false);
+  expect(deliverySchema.safeParse({ ...address, province: "Cebu" }).success).toBe(true);
+});
+
 it("names each invalid delivery field", () => {
   const result = deliverySchema.safeParse({
     recipientName: " ",

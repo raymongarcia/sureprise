@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, pool } from "@/db";
-import { orders, products, users } from "@/db/schema";
+import { deliveryZones, orders, products, users } from "@/db/schema";
 import {
   CheckoutError,
   endFinishedSales,
@@ -26,6 +26,8 @@ afterAll(async () => {
 beforeEach(async () => {
   Object.assign(paymongo.state, { failCreate: false, createDelayMs: 0 });
   await db.execute(sql`truncate order_items, orders, products, users cascade`);
+  // Most tests are about stock and payment, so delivery is free unless a test sets a fee.
+  await db.update(deliveryZones).set({ feeCentavos: 0, freeOverCentavos: null });
 });
 
 const delivery = {
@@ -177,6 +179,42 @@ it("charges the sale price until the sale ends, then the regular price", async (
     priceCentavos: 50_000,
     wasPriceCentavos: null,
     saleEndsAt: null,
+  });
+});
+
+describe("delivery fee", () => {
+  const setZone = (slug: string, feeCentavos: number, freeOverCentavos: number | null = null) =>
+    db.update(deliveryZones).set({ feeCentavos, freeOverCentavos }).where(eq(deliveryZones.slug, slug));
+  const manila = { ...delivery, city: "Makati", province: "Metro Manila" };
+
+  it("charges by area, and PayMongo asks for the same total", async () => {
+    await setZone("metro-manila", 10_000);
+    await setZone("provinces", 20_000);
+    const productId = await addProduct();
+    const near = await buy(await addUser(), productId, { delivery: manila, expectedTotalCentavos: 60_000 });
+    const far = await buy(await addUser(), productId, { expectedTotalCentavos: 70_000 });
+    expect(await getOrder(near.orderId)).toMatchObject({ totalCentavos: 60_000, deliveryFeeCentavos: 10_000 });
+    expect(await getOrder(far.orderId)).toMatchObject({ totalCentavos: 70_000, deliveryFeeCentavos: 20_000 });
+    expect(await (await pay(far.orderId))()).toBe("paid");
+    expect((await getOrder(far.orderId)).paidCentavos).toBe(70_000);
+  });
+
+  it("is free from the amount the seller chose, judged on products alone", async () => {
+    await setZone("provinces", 20_000, 100_000);
+    const productId = await addProduct();
+    const two = { lines: [{ productId, quantity: 2 }], expectedTotalCentavos: 100_000 };
+    expect(await getOrder((await buy(await addUser(), productId, two)).orderId)).toMatchObject({ deliveryFeeCentavos: 0 });
+    // Products plus delivery reaching the amount is not enough.
+    await setZone("provinces", 60_000, 100_000);
+    const one = await buy(await addUser(), productId, { expectedTotalCentavos: 110_000 });
+    expect(await getOrder(one.orderId)).toMatchObject({ deliveryFeeCentavos: 60_000 });
+  });
+
+  it("refuses a total without the fee, and takes no stock", async () => {
+    await setZone("provinces", 20_000);
+    const productId = await addProduct();
+    await expect(buy(await addUser(), productId, { expectedTotalCentavos: 50_000 })).rejects.toMatchObject({ problem: "price-changed" });
+    expect((await getProduct(productId)).stock).toBe(5);
   });
 });
 

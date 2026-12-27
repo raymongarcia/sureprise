@@ -53,16 +53,19 @@ test("buying: cart, register, confirm email, pay, order confirmed", async ({ pag
   await page.getByLabel("Recipient phone").fill("abc");
   await page.getByLabel("Address").fill("12 Rizal Street");
   await page.getByLabel("City or municipality").fill("Quezon City");
-  await page.getByLabel("Province").fill("Metro Manila");
+  await page.getByLabel("Province").selectOption("Cebu");
+  await expect(page.getByRole("button", { name: "Pay ₱699.00" })).toBeVisible();
+  await page.getByLabel("Province").selectOption("Metro Manila");
   await page.getByLabel("Gift message (optional)").fill("Happy anniversary!");
-  await page.getByRole("button", { name: "Pay ₱499.00" }).click();
+  await page.getByRole("button", { name: "Pay ₱599.00" }).click();
   await expect(page.getByText("Enter a valid phone number")).toBeVisible();
   await expect(page.getByLabel("Recipient name")).toHaveValue("Juan dela Cruz");
+  await expect(page.getByLabel("Province")).toHaveValue("Metro Manila");
 
   await page.getByLabel("Recipient phone").fill("0917 123 4567");
-  await page.getByRole("button", { name: "Pay ₱499.00" }).click();
+  await page.getByRole("button", { name: "Pay ₱599.00" }).click();
   await expect(page.getByRole("heading", { name: "Fake PayMongo" })).toBeVisible();
-  await expect(page.getByText("Total 49900")).toBeVisible();
+  await expect(page.getByText("Total 59900")).toBeVisible();
   await page.getByRole("button", { name: "Pay now" }).click();
 
   await expect(page.getByRole("heading", { name: "Paid", exact: true })).toBeVisible();
@@ -78,7 +81,7 @@ test("buying: cart, register, confirm email, pay, order confirmed", async ({ pag
   await stranger.close();
 
   await page.getByRole("link", { name: "Account" }).click();
-  await expect(page.getByRole("link", { name: /Paid.*₱499\.00/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Paid.*₱599\.00/ })).toBeVisible();
 });
 
 test("resetting a password replaces the old one", async ({ page }) => {

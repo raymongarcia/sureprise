@@ -10,7 +10,7 @@ export const E2E = {
   mockUrl,
   appEnv: {
     NODE_ENV: "production",
-    DATABASE_URL: process.env.E2E_DATABASE_URL ?? "postgres://postgres@127.0.0.1:54329/sureprise_dev",
+    DATABASE_URL: process.env.E2E_DATABASE_URL ?? "postgres://postgres@127.0.0.1:54329/sureprise_e2e",
     REDIS_URL: process.env.TEST_REDIS_URL ?? "",
     APP_URL: appUrl,
     BETTER_AUTH_SECRET: "browser-test-secret-browser-test-secret",

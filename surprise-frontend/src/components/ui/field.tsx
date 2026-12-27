@@ -8,6 +8,29 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(control, className)} {...props} />;
 }
 
+export function SelectField({ label, name, error, className, ...props }: { label: string; name: string; error?: string } & ComponentProps<"select">) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={name} className="block text-sm font-medium">
+        {label}
+      </label>
+      <select
+        {...props}
+        id={name}
+        name={name}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${name}-note` : undefined}
+        className={cn(control, "h-[2.375rem]", className)}
+      />
+      {error && (
+        <p id={`${name}-note`} className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 type FieldProps = { label: string; name: string; hint?: string; error?: string } & (
   | ({ multiline?: false } & ComponentProps<"input">)
   | ({ multiline: true } & ComponentProps<"textarea">)

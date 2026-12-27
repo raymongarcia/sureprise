@@ -144,6 +144,26 @@ export const products = pgTable(
   },
 );
 
+// --- Delivery ---
+
+/** What delivery costs per area. The seller changes these with `npm run delivery`. */
+export const deliveryZones = pgTable(
+  "delivery_zones",
+  {
+    slug: text().primaryKey(),
+    name: text().notNull(),
+    feeCentavos: integer("fee_centavos").notNull(),
+    /** Delivery is free when the products cost at least this much. Null means never. */
+    freeOverCentavos: integer("free_over_centavos"),
+    /** True until the seller sets a real price. The server warns about these when it starts. */
+    isPlaceholder: boolean("is_placeholder").notNull().default(true),
+  },
+  (t) => [
+    check("delivery_zones_fee_not_negative", sql`${t.feeCentavos} >= 0`),
+    check("delivery_zones_free_over_positive", sql`${t.freeOverCentavos} > 0`),
+  ],
+);
+
 // --- Orders ---
 
 export const orderStatus = pgEnum("order_status", [
@@ -161,7 +181,9 @@ export const orders = pgTable(
       .notNull()
       .references(() => users.id),
     status: orderStatus().notNull().default("pending"),
+    /** Products plus delivery: exactly what the buyer pays. */
     totalCentavos: integer("total_centavos").notNull(),
+    deliveryFeeCentavos: integer("delivery_fee_centavos").notNull().default(0),
     /** Identifies one submission of the checkout form, so a double click cannot create two orders. */
     submissionKey: text("submission_key"),
     checkoutSessionId: text("checkout_session_id").unique(),

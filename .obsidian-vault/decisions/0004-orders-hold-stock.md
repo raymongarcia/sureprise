@@ -23,5 +23,5 @@ notification or fail to deliver it, and its checkout sessions never expire on th
 ## Consequences
 
 - Someone has to look for `needs_attention` orders. There is no admin page yet.
-- No delivery fee is charged. The rules for one have not been decided.
+- The delivery fee is part of the order total. See ADR 0005.
 - The tests use a fake PayMongo. Its real behaviour must be confirmed with test keys before launch.

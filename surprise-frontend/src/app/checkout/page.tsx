@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { RememberSignedIn } from "@/components/remember-signed-in";
-import { Card } from "@/components/ui/card";
-import { formatPeso } from "@/lib/money";
 import { loadCart } from "@/server/cart";
+import { listDeliveryZones } from "@/server/orders";
 import { requireUser } from "@/server/session";
 import { CheckoutForm } from "./checkout-form";
 
@@ -27,32 +26,22 @@ export default function CheckoutPage() {
 
 async function Checkout() {
   await requireUser("/checkout");
-  const { items, totalCentavos, ready } = await loadCart();
+  const [{ items, totalCentavos, ready }, zones] = await Promise.all([loadCart(), listDeliveryZones()]);
   if (!ready) redirect("/cart");
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
+    <>
       <RememberSignedIn />
-      <Card className="p-6">
-        <h2 className="mb-4 font-bold">Where should we send it?</h2>
-        <CheckoutForm formKey={crypto.randomUUID()} totalCentavos={totalCentavos} totalLabel={formatPeso(totalCentavos)} />
-      </Card>
-      <Card className="h-fit p-6">
-        <h2 className="mb-4 font-bold">Your order</h2>
-        <ul className="space-y-2 text-sm">
-          {items.map(({ productId, quantity, product }) => (
-            <li key={productId} className="flex justify-between gap-4">
-              <span>
-                {quantity} × {product?.name}
-              </span>
-              <span className="tabular-nums">{formatPeso((product?.priceCentavos ?? 0) * quantity)}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-4 flex justify-between border-t pt-4 font-bold">
-          <span>Total</span>
-          <span className="tabular-nums">{formatPeso(totalCentavos)}</span>
-        </p>
-      </Card>
-    </div>
+      <CheckoutForm
+        formKey={crypto.randomUUID()}
+        items={items.map(({ productId, quantity, product }) => ({
+          productId,
+          quantity,
+          name: product?.name ?? "",
+          totalCentavos: (product?.priceCentavos ?? 0) * quantity,
+        }))}
+        productsCentavos={totalCentavos}
+        zones={zones}
+      />
+    </>
   );
 }

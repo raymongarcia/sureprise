@@ -26,7 +26,7 @@ Last updated: 2026-12-27 (rebuilt on branch `rebuild/next16-postgres`)
 
 - Home, category, product and search pages
 - Accounts: register, confirm email, login, reset password, change name and password
-- Cart, checkout, stock holds, PayMongo payment, order pages
+- Cart, checkout, delivery fee by area, stock holds, PayMongo payment, order pages
 - Scheduled maintenance: closes unpaid orders, recovers missed payments, ends sales
 
 ### In progress
@@ -40,7 +40,8 @@ Last updated: 2026-12-27 (rebuilt on branch `rebuild/next16-postgres`)
 
 - Not verified: the real PayMongo API and webhook, and Redis (tests use stand-ins)
 - No admin page for products, stock and orders
-- No delivery fees, product photos, reviews, blog or map
+- Delivery fees are examples (100 and 200 pesos). Set real ones with `npm run delivery`
+- No product photos, reviews, blog or map
 - Footer pages (terms, privacy, FAQs and others) have no content
 
 ## Key Decisions Made
@@ -51,6 +52,7 @@ These are settled. Do not reopen them without a good reason. ADRs live in `.obsi
 - Rebuilt on Next.js 16, Postgres, Better Auth, Redis and PayMongo (ADR 0002).
 - Public pages are static and identical for every visitor (ADR 0003).
 - Orders hold stock before payment, and only the webhook marks them paid (ADR 0004).
+- Delivery is charged by area, with amounts the seller sets (ADR 0005).
 
 ## File Map
 

@@ -2,9 +2,9 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db, type Transaction } from "@/db";
-import { orderItems, orders, products } from "@/db/schema";
+import { deliveryZones, orderItems, orders, products } from "@/db/schema";
 import type { CartLine } from "@/lib/cart";
-import type { Delivery } from "@/lib/delivery";
+import { deliveryFee, zoneSlugFor, type Delivery, type DeliveryZone } from "@/lib/delivery";
 import { currentPrice } from "./catalog-queries";
 import { closeCheckoutSession, createCheckoutSession, type Payment } from "./paymongo";
 
@@ -37,7 +37,7 @@ type PlaceOrderInput = {
   delivery: Delivery;
   /** Random value rendered into the checkout form. */
   formKey: string;
-  /** Total the buyer saw. Only compared, never charged. */
+  /** Total the buyer saw, with delivery. Only compared, never charged. */
   expectedTotalCentavos: number;
 };
 
@@ -55,9 +55,26 @@ function submissionKey({ formKey, lines, delivery }: PlaceOrderInput): string {
 type HeldOrder = {
   id: string;
   nextUrl: string | null;
+  deliveryFeeCentavos: number;
   items: { name: string; unitPriceCentavos: number; quantity: number }[];
   soldOutSlugs: string[];
 };
+
+const zoneColumns = {
+  slug: deliveryZones.slug,
+  name: deliveryZones.name,
+  feeCentavos: deliveryZones.feeCentavos,
+  freeOverCentavos: deliveryZones.freeOverCentavos,
+};
+
+export function listDeliveryZones(): Promise<DeliveryZone[]> {
+  return db.select(zoneColumns).from(deliveryZones).orderBy(deliveryZones.feeCentavos);
+}
+
+export async function listPlaceholderZones(): Promise<string[]> {
+  const zones = await db.select({ name: deliveryZones.name }).from(deliveryZones).where(eq(deliveryZones.isPlaceholder, true));
+  return zones.map((zone) => zone.name);
+}
 
 /** Creates a pending order and takes its stock, or changes nothing. */
 function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
@@ -67,13 +84,18 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${input.userId}, 0))`);
 
     const [existing] = await tx
-      .select({ id: orders.id, status: orders.status, checkoutUrl: orders.checkoutUrl })
+      .select({
+        id: orders.id,
+        status: orders.status,
+        checkoutUrl: orders.checkoutUrl,
+        deliveryFeeCentavos: orders.deliveryFeeCentavos,
+      })
       .from(orders)
       .where(and(eq(orders.userId, input.userId), eq(orders.submissionKey, key)));
     if (existing) {
       const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, existing.id));
       const nextUrl = existing.status === "pending" ? existing.checkoutUrl : `/orders/${existing.id}`;
-      return { id: existing.id, nextUrl, items, soldOutSlugs: [] };
+      return { id: existing.id, nextUrl, deliveryFeeCentavos: existing.deliveryFeeCentavos, items, soldOutSlugs: [] };
     }
 
     const [pending] = await tx
@@ -108,9 +130,18 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
       items.push({ orderId, productId, quantity, name: taken.name, unitPriceCentavos: taken.unitPriceCentavos });
     }
 
-    const totalCentavos = items.reduce((sum, item) => sum + item.unitPriceCentavos * item.quantity, 0);
+    const zoneSlug = zoneSlugFor(input.delivery.province);
+    const [zone] = await tx.select(zoneColumns).from(deliveryZones).where(eq(deliveryZones.slug, zoneSlug));
+    if (!zone) throw new Error(`Delivery zone ${zoneSlug} is missing from the database`);
+
+    const productsCentavos = items.reduce((sum, item) => sum + item.unitPriceCentavos * item.quantity, 0);
+    const deliveryFeeCentavos = deliveryFee(zone, productsCentavos);
+    const totalCentavos = productsCentavos + deliveryFeeCentavos;
     if (totalCentavos !== input.expectedTotalCentavos) {
-      throw new CheckoutError("price-changed", "A price changed while you were checking out. Please review your cart.");
+      throw new CheckoutError(
+        "price-changed",
+        "A price or the delivery fee changed while you were checking out. Please review your cart.",
+      );
     }
 
     await tx.insert(orders).values({
@@ -118,12 +149,13 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
       userId: input.userId,
       submissionKey: key,
       totalCentavos,
+      deliveryFeeCentavos,
       ...input.delivery,
       giftMessage: input.delivery.giftMessage || null,
       expiresAt: sql`now() + make_interval(mins => ${HOLD_MINUTES})`,
     });
     await tx.insert(orderItems).values(items);
-    return { id: orderId, nextUrl: null, items, soldOutSlugs };
+    return { id: orderId, nextUrl: null, deliveryFeeCentavos, items, soldOutSlugs };
   });
 }
 
@@ -322,6 +354,7 @@ export async function findOrder(userId: string, orderId: string) {
     .select({
       ...summaryColumns,
       checkoutUrl: orders.checkoutUrl,
+      deliveryFeeCentavos: orders.deliveryFeeCentavos,
       recipientName: orders.recipientName,
       addressLine: orders.addressLine,
       city: orders.city,

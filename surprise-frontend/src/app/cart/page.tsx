@@ -65,7 +65,10 @@ async function Cart() {
         })}
       </ul>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t pt-6">
-        <p className="text-xl font-bold">Total: {formatPeso(totalCentavos)}</p>
+        <div>
+          <p className="text-xl font-bold">Total: {formatPeso(totalCentavos)}</p>
+          <p className="text-sm text-muted-foreground">Delivery is added at checkout.</p>
+        </div>
         {ready ? (
           <Button variant="brand" size="lg" asChild>
             <Link href="/checkout">Proceed to Checkout</Link>
