@@ -14,7 +14,7 @@ export async function Header() {
   return (
     <header className="bg-white">
       <div className="page-container flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-        <nav aria-label="Main" className="flex items-center">
+        <nav aria-label="Main" className="flex items-center max-sm:[&>*]:px-2">
           <Button variant="ghost" asChild>
             <Link href="/">Home</Link>
           </Button>

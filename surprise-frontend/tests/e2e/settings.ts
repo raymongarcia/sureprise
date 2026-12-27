@@ -21,5 +21,6 @@ export const E2E = {
     RESEND_API_BASE: mockUrl,
     EMAIL_FROM: "Sureprise <test@example.test>",
     CRON_SECRET: "browser-test-cron-secret",
+    PHOTO_DIR: ".local/e2e-photos",
   },
 };

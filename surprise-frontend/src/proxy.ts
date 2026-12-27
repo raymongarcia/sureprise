@@ -17,7 +17,7 @@ export const config = {
   matcher: [
     { source: "/account", missing: [{ type: "header", key: "next-router-prefetch" }] },
     { source: "/checkout", missing: [{ type: "header", key: "next-router-prefetch" }] },
-    { source: "/seller", missing: [{ type: "header", key: "next-router-prefetch" }] },
+    { source: "/seller/:path*", missing: [{ type: "header", key: "next-router-prefetch" }] },
     { source: "/admin/:path*", missing: [{ type: "header", key: "next-router-prefetch" }] },
     { source: "/orders/:path*", missing: [{ type: "header", key: "next-router-prefetch" }] },
   ],

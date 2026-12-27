@@ -11,6 +11,7 @@ const env = {
   PAYMONGO_SECRET_KEY: "sk_test_fake",
   PAYMONGO_WEBHOOK_SECRET: "whsk_fake",
   PAYMONGO_API_BASE: "http://127.0.0.1:54330",
+  PHOTO_DIR: ".local/test-photos",
 };
 
 const alias = {

@@ -25,6 +25,11 @@ export async function register(page: Page, email: string, path = "/register") {
   await expect(page.getByText(`Check ${email}`)).toBeVisible();
 }
 
+/** Closes every window a test opened, so none is left to confuse the next one. */
+export async function closeWindows({ browser }: { browser: Browser }) {
+  await Promise.all(browser.contexts().map((context) => context.close()));
+}
+
 const randomByte = () => Math.floor(Math.random() * 255);
 
 /** Poses as a different visitor, so the per-address limits on login do not mix. */
