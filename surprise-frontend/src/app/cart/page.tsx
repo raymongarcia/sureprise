@@ -1,63 +1,79 @@
-"use client";
-import React from "react";
-import { loadStripe } from "@stripe/stripe-js";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { CartQuantity } from "@/components/cart-quantity";
+import { ProductImage } from "@/components/product-image";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { formatPeso } from "@/lib/money";
+import { loadCart } from "@/server/cart";
 
-const stripePromise = loadStripe("your-publishable-key-here");
+// Prefetching a link to this page loads only its static shell. Without this, the links in the header and
+// footer would run this page's queries for every visitor on every page, and could show outdated content.
+export const ensureStatic = "prefetch";
 
-const CartPage: React.FC = () => {
-  const products = [
-    { id: 1, name: "Product 1", price: 10.0 },
-    { id: 2, name: "Product 2", price: 20.0 },
-    { id: 3, name: "Product 3", price: 30.0 },
-  ];
+export const metadata: Metadata = { title: "My Cart" };
 
-  const total = products.reduce((acc, product) => acc + product.price, 0);
-
-  const handleCheckout = async () => {
-    const stripe = await stripePromise;
-    const response = await fetch("/api/checkout_sessions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ items: products }),
-    });
-
-    const session = await response.json();
-
-    const result = await stripe?.redirectToCheckout({
-      sessionId: session.id,
-    });
-
-    if (result?.error) {
-      console.error(result.error.message);
-    }
-  };
-
+export default function CartPage() {
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100">
-      <div className="w-full max-w-md p-8 space-y-6 bg-white rounded shadow-md">
-        <h1 className="text-2xl font-bold text-center">My Cart</h1>
-        <ul className="space-y-4">
-          {products.map((product) => (
-            <li key={product.id} className="flex justify-between">
-              <span>{product.name}</span>
-              <span>${product.price.toFixed(2)}</span>
-            </li>
-          ))}
-        </ul>
-        <h2 className="text-xl font-bold text-center">
-          Total: ${total.toFixed(2)}
-        </h2>
-        <button
-          onClick={handleCheckout}
-          className="w-full px-4 py-2 font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-        >
-          Proceed to Checkout
-        </button>
-      </div>
+    <div className="page-container max-w-3xl py-10">
+      <Card className="p-6">
+        <h1 className="mb-6 text-2xl font-bold">My Cart</h1>
+        <Suspense fallback={<p role="status">Loading your cart…</p>}>
+          <Cart />
+        </Suspense>
+      </Card>
     </div>
   );
-};
+}
 
-export default CartPage;
+async function Cart() {
+  const { items, totalCentavos, ready } = await loadCart();
+  if (items.length === 0) {
+    return (
+      <div className="space-y-4 py-8 text-center">
+        <p>Your cart is empty.</p>
+        <Button asChild>
+          <Link href="/categories">Find a surprise</Link>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <ul className="divide-y">
+        {items.map(({ productId, quantity, product, problem }) => {
+          const name = product?.name ?? "This product";
+          return (
+            <li key={productId} className="flex flex-wrap items-center gap-4 py-4">
+              <ProductImage imageUrl={product?.imageUrl ?? null} name={name} sizes="64px" className="w-16 rounded-md" />
+              <div className="min-w-40 flex-1">
+                {product ? (
+                  <Link href={`/products/${product.slug}`} className="font-medium hover:underline">
+                    {name}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{name}</span>
+                )}
+                {product && <p className="text-sm text-muted-foreground">{formatPeso(product.priceCentavos)} each</p>}
+                {problem && <p className="text-sm text-destructive">{problem}</p>}
+              </div>
+              <CartQuantity productId={productId} name={name} quantity={quantity} stock={product?.stock ?? 0} />
+              <p className="w-28 text-right font-semibold tabular-nums">{product ? formatPeso(product.priceCentavos * quantity) : "–"}</p>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t pt-6">
+        <p className="text-xl font-bold">Total: {formatPeso(totalCentavos)}</p>
+        {ready ? (
+          <Button variant="brand" size="lg" asChild>
+            <Link href="/checkout">Proceed to Checkout</Link>
+          </Button>
+        ) : (
+          <p className="text-sm text-destructive">Fix the items marked above to check out.</p>
+        )}
+      </div>
+    </>
+  );
+}

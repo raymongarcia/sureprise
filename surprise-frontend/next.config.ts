@@ -1,8 +1,30 @@
 import type { NextConfig } from "next";
-import { withNextVideo } from 'next-video/process';
+
+const securityHeaders = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  {
+    key: "Content-Security-Policy",
+    value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+  },
+];
+
+// Hosts that product photos may be loaded from, e.g. "cdn.example.com,images.example.com".
+const imageHosts = (process.env.IMAGE_HOSTS ?? "").split(",").filter(Boolean);
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  cacheComponents: true,
+  partialPrefetching: true,
+  poweredByHeader: false,
+  images: {
+    formats: ["image/avif", "image/webp"],
+    remotePatterns: imageHosts.map((hostname) => ({ protocol: "https", hostname })),
+  },
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
 };
 
-export default withNextVideo(nextConfig);
+export default nextConfig;

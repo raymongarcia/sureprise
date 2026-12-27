@@ -1,0 +1,17 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { env } from "@/lib/env";
+import { endFinishedSales, releaseOverdueOrders } from "@/server/orders";
+
+const digest = (value: string) => createHash("sha256").update(value).digest();
+
+/** Called on a schedule (see vercel.json). Vercel sends CRON_SECRET as a bearer token. */
+export async function GET(request: Request) {
+  const { CRON_SECRET } = env();
+  const received = request.headers.get("authorization") ?? "";
+  if (!CRON_SECRET || !timingSafeEqual(digest(received), digest(`Bearer ${CRON_SECRET}`))) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const releasedOrders = await releaseOverdueOrders({ limit: 50 });
+  const endedSales = await endFinishedSales();
+  return Response.json({ releasedOrders, endedSales });
+}
