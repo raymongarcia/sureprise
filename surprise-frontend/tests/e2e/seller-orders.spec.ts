@@ -1,32 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { closeWindows, linkFromEmail, newAccount, newSeller, query } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { addProduct, addToCart, closeWindows, fillAddress, linkFromEmail, newAccount, newSeller } from "./helpers";
 
 test.afterEach(closeWindows);
-
-async function addProduct(shopSlug: string, name: string, pesos: number) {
-  const [{ slug }] = (await query(
-    `INSERT INTO products (slug, name, description, category_id, seller_id, seller_approved, price_centavos, stock)
-     SELECT $2, $3, '', 1, id, true, $4, 5 FROM sellers WHERE slug = $1 RETURNING slug`,
-    [shopSlug, randomUUID(), name, pesos * 100],
-  )) as [{ slug: string }];
-  return `/products/${slug}`;
-}
-
-async function addToCart(page: Page, path: string) {
-  await page.goto(path);
-  await page.getByRole("button", { name: "Add to Cart" }).click();
-  await expect(page.getByText("Added. You have 1 in your cart.")).toBeVisible();
-}
-
-async function fillAddress(page: Page, province: string) {
-  await page.getByLabel("Recipient name").fill("Juan dela Cruz");
-  await page.getByLabel("Recipient phone").fill("0917 123 4567");
-  await page.getByLabel("Address").fill("12 Rizal Street");
-  await page.getByLabel("City or municipality").fill("Cebu City");
-  await page.getByLabel("Province").selectOption(province);
-  await page.getByLabel("Gift message (optional)").fill("Happy birthday!");
-}
 
 test("one cart from two shops: pay once, each shop ships its own part", async ({ browser }) => {
   test.setTimeout(90_000);

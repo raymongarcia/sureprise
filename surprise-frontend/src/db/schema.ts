@@ -98,6 +98,26 @@ export const sellerStatus = pgEnum("seller_status", [
   "suspended", // was approved, products are hidden
 ]);
 
+/** The marketplace's own rules, changed at /admin/settings. Always exactly one row. */
+export const marketplaceSettings = pgTable(
+  "marketplace_settings",
+  {
+    id: boolean().primaryKey().default(true),
+    /** Share of product sales, in hundredths of a percent: 1000 is 10%. Orders keep the rate they were placed with. */
+    commissionBps: integer("commission_bps").notNull().default(1000),
+    /** Days after shipping when a seller is paid although the buyer never confirmed. */
+    payoutAfterDays: integer("payout_after_days").notNull().default(14),
+    /** Tax withheld from payouts, in hundredths of a percent. Zero until an accountant confirms the rate. */
+    withholdingBps: integer("withholding_bps").notNull().default(0),
+  },
+  (t) => [
+    check("marketplace_settings_one_row", sql`${t.id}`),
+    check("marketplace_settings_commission", sql`${t.commissionBps} between 0 and 5000`),
+    check("marketplace_settings_days", sql`${t.payoutAfterDays} between 1 and 60`),
+    check("marketplace_settings_withholding", sql`${t.withholdingBps} between 0 and 2000`),
+  ],
+);
+
 /** What anyone may see about a shop, plus where it is in the approval process. */
 export const sellers = pgTable(
   "sellers",
@@ -113,6 +133,8 @@ export const sellers = pgTable(
     status: sellerStatus().notNull().default("pending"),
     /** Always equal to status = 'approved'. Products copy it through their foreign key. */
     approved: boolean().notNull().default(false),
+    /** Overrides the marketplace's commission for this seller. */
+    commissionBps: integer("commission_bps"),
     /** Shown to the seller when they are rejected or suspended. */
     statusReason: text("status_reason"),
     /** Goes up with each application, so an admin cannot approve a version they have not seen. */
@@ -126,6 +148,7 @@ export const sellers = pgTable(
     unique("sellers_id_approved_key").on(t.id, t.approved),
     uniqueIndex("sellers_name_idx").on(sql`lower(${t.name})`),
     index("sellers_status_idx").on(t.status, t.submittedAt),
+    check("sellers_commission", sql`${t.commissionBps} between 0 and 5000`),
     check("sellers_approved_matches_status", sql`${t.approved} = (${t.status} = 'approved')`),
   ],
 );
@@ -145,6 +168,19 @@ export const sellerDetails = pgTable("seller_details", {
   /** BIR Certificate of Registration. */
   documentType: text("document_type").notNull(),
   document: bytea().notNull(),
+});
+
+/** Where to send a seller's money. Private: only the owner and admins may read it. */
+export const payoutAccounts = pgTable("payout_accounts", {
+  sellerId: integer("seller_id")
+    .primaryKey()
+    .references(() => sellers.id, { onDelete: "cascade" }),
+  /** GCash, Maya or the name of a bank. */
+  provider: text().notNull(),
+  accountName: text("account_name").notNull(),
+  accountNumber: text("account_number").notNull(),
+  /** Shown to admins, because someone who breaks into an account changes this first. */
+  changedAt: instant("changed_at").notNull().defaultNow(),
 });
 
 // --- Catalog ---
@@ -268,6 +304,12 @@ export const orderStatus = pgEnum("order_status", [
   "paid",
   "expired", // not paid in time, stock returned
   "needs_attention", // money arrived but does not match the order: a person must resolve it
+  "refunded", // the whole payment was given back
+]);
+
+export const attentionReason = pgEnum("attention_reason", [
+  "late", // paid after the stock had been released
+  "wrong_amount",
 ]);
 
 export const orders = pgTable(
@@ -286,6 +328,9 @@ export const orders = pgTable(
     checkoutSessionId: text("checkout_session_id").unique(),
     checkoutUrl: text("checkout_url"),
     paymentId: text("payment_id"),
+    /** PayMongo's name for it, such as card, gcash or qrph. Decides how and how long a refund is possible. */
+    paymentMethod: text("payment_method"),
+    attentionReason: attentionReason("attention_reason"),
     paidCentavos: integer("paid_centavos"),
     recipientName: text("recipient_name").notNull(),
     recipientPhone: text("recipient_phone").notNull(),
@@ -310,6 +355,7 @@ export const fulfilmentStatus = pgEnum("fulfilment_status", [
   "to_ship",
   "shipped",
   "received", // the buyer said so
+  "cancelled", // fully refunded before it was shipped
 ]);
 
 /** One seller's part of an order. The buyer pays once, and each seller ships their own part. */
@@ -325,6 +371,22 @@ export const sellerOrders = pgTable(
     status: fulfilmentStatus().notNull().default("unpaid"),
     productsCentavos: integer("products_centavos").notNull(),
     deliveryFeeCentavos: integer("delivery_fee_centavos").notNull(),
+    /** The commission agreed when the order was placed. Later changes do not touch it. */
+    commissionBps: integer("commission_bps").notNull(),
+    /** Refunds that were made or are on their way. */
+    refundedProductsCentavos: integer("refunded_products_centavos").notNull().default(0),
+    refundedDeliveryCentavos: integer("refunded_delivery_centavos").notNull().default(0),
+    /**
+     * What the seller earns: products minus commission, plus delivery, all without what was refunded. Postgres works it
+     * out, so every page and payout uses the same figure.
+     */
+    earnedCentavos: integer("earned_centavos")
+      .notNull()
+      .generatedAlwaysAs(
+        sql`(products_centavos - refunded_products_centavos) - round((products_centavos - refunded_products_centavos)::numeric * commission_bps / 10000)::integer + (delivery_fee_centavos - refunded_delivery_centavos)`,
+      ),
+    /** How much of it is already in a payout. More than earned after a late refund, which the next payout takes back. */
+    paidOutCentavos: integer("paid_out_centavos").notNull().default(0),
     /** Courier and tracking number, in the seller's words. The buyer sees it. */
     trackingNote: text("tracking_note"),
     paidAt: instant("paid_at"),
@@ -336,6 +398,9 @@ export const sellerOrders = pgTable(
   (t) => [
     primaryKey({ columns: [t.orderId, t.sellerId] }),
     index("seller_orders_seller_idx").on(t.sellerId, t.status, t.paidAt),
+    index("seller_orders_owed_idx").on(t.sellerId).where(sql`${t.status} <> 'unpaid' and ${t.earnedCentavos} <> ${t.paidOutCentavos}`),
+    check("seller_orders_refunded_products", sql`${t.refundedProductsCentavos} between 0 and ${t.productsCentavos}`),
+    check("seller_orders_refunded_delivery", sql`${t.refundedDeliveryCentavos} between 0 and ${t.deliveryFeeCentavos}`),
     index("seller_orders_not_notified_idx").on(t.paidAt).where(sql`${t.status} = 'to_ship' and ${t.notifiedAt} is null`),
   ],
 );
@@ -364,5 +429,135 @@ export const orderItems = pgTable(
     }).onDelete("cascade"),
     index("order_items_product_idx").on(t.productId),
     check("order_items_quantity_positive", sql`${t.quantity} > 0`),
+  ],
+);
+
+// --- Problems, refunds and payouts ---
+
+export const problemReason = pgEnum("problem_reason", [
+  "cancel",
+  "not_arrived",
+  "damaged",
+  "wrong_or_missing",
+  "other",
+  "cannot_ship", // reported by the seller
+  "refund_failed", // reported by the site
+]);
+
+/** Something wrong with one seller's part. While it is open, the part is not paid out. */
+export const orderProblems = pgTable(
+  "order_problems",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    orderId: uuid("order_id").notNull(),
+    sellerId: integer("seller_id").notNull(),
+    reason: problemReason().notNull(),
+    message: text().notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    /** Null while it is open. */
+    resolvedAt: instant("resolved_at"),
+    resolvedBy: text("resolved_by").references(() => users.id),
+    /** Shown to the buyer and the seller. */
+    resolution: text(),
+  },
+  (t) => [
+    foreignKey({
+      name: "order_problems_part_fk",
+      columns: [t.orderId, t.sellerId],
+      foreignColumns: [sellerOrders.orderId, sellerOrders.sellerId],
+    }).onDelete("cascade"),
+    index("order_problems_part_idx").on(t.orderId, t.sellerId),
+    uniqueIndex("order_problems_one_open_idx").on(t.orderId, t.sellerId).where(sql`${t.resolvedAt} is null`),
+  ],
+);
+
+export const refundStatus = pgEnum("refund_status", [
+  "sending", // PayMongo was asked, and the answer is not known
+  "manual", // an admin has to make it in PayMongo's dashboard
+  "pending", // PayMongo accepted it
+  "succeeded",
+  "failed",
+]);
+
+/** Money given back. Written before PayMongo is asked, so a lost answer never hides a refund. */
+export const refunds = pgTable(
+  "refunds",
+  {
+    /** Also sent to PayMongo as the idempotency key, so asking again cannot refund twice. */
+    id: uuid().primaryKey().defaultRandom(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    /** Null when the whole payment of an order that needed attention is given back. */
+    sellerId: integer("seller_id").references(() => sellers.id),
+    problemId: uuid("problem_id").references(() => orderProblems.id),
+    productsCentavos: integer("products_centavos").notNull(),
+    deliveryCentavos: integer("delivery_centavos").notNull(),
+    /** Shown to the buyer and the seller. */
+    message: text().notNull(),
+    status: refundStatus().notNull().default("sending"),
+    providerId: text("provider_id").unique(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    finishedAt: instant("finished_at"),
+  },
+  (t) => [
+    index("refunds_order_idx").on(t.orderId),
+    index("refunds_unfinished_idx").on(t.createdAt).where(sql`${t.status} in ('sending', 'manual', 'pending')`),
+    check("refunds_amounts", sql`${t.productsCentavos} >= 0 and ${t.deliveryCentavos} >= 0 and ${t.productsCentavos} + ${t.deliveryCentavos} > 0`),
+  ],
+);
+
+/** Money sent to a seller. Preparing one fixes the amount, so it cannot change while an admin makes the transfer. */
+export const payouts = pgTable(
+  "payouts",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    sellerId: integer("seller_id")
+      .notNull()
+      .references(() => sellers.id),
+    earnedCentavos: integer("earned_centavos").notNull(),
+    withheldCentavos: integer("withheld_centavos").notNull(),
+    /** What to send: earned minus withheld. */
+    amountCentavos: integer("amount_centavos").notNull(),
+    // The account as it was when the payout was prepared.
+    provider: text().notNull(),
+    accountName: text("account_name").notNull(),
+    accountNumber: text("account_number").notNull(),
+    preparedAt: instant("prepared_at").notNull().defaultNow(),
+    /** Null until an admin has sent the money. */
+    sentAt: instant("sent_at"),
+    sentBy: text("sent_by").references(() => users.id),
+    /** The bank's reference number. */
+    reference: text(),
+  },
+  (t) => [
+    index("payouts_seller_idx").on(t.sellerId, t.id),
+    uniqueIndex("payouts_one_prepared_idx").on(t.sellerId).where(sql`${t.sentAt} is null`),
+    check("payouts_amount", sql`${t.amountCentavos} > 0 and ${t.amountCentavos} = ${t.earnedCentavos} - ${t.withheldCentavos}`),
+  ],
+);
+
+/** What each part of an order added to a payout, or took away after a late refund. */
+export const payoutItems = pgTable(
+  "payout_items",
+  {
+    payoutId: integer("payout_id")
+      .notNull()
+      .references(() => payouts.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").notNull(),
+    sellerId: integer("seller_id").notNull(),
+    amountCentavos: integer("amount_centavos").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.payoutId, t.orderId] }),
+    foreignKey({
+      name: "payout_items_part_fk",
+      columns: [t.orderId, t.sellerId],
+      foreignColumns: [sellerOrders.orderId, sellerOrders.sellerId],
+    }),
+    index("payout_items_part_idx").on(t.orderId, t.sellerId),
   ],
 );

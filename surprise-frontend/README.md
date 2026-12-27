@@ -45,6 +45,18 @@ npm run admin                          # lists the admins
 Approving, suspending and restoring a shop take effect at once. Suspending hides all of its products. The commands change
 the database in `DATABASE_URL`.
 
+## Refunds and payouts
+
+Admins handle these at `/admin`:
+
+- **Orders** lists everything that needs a decision: problems reported by buyers and sellers, payments that do not match,
+  and refunds PayMongo did not confirm.
+- **Payouts** shows what each shop is owed. Prepare the payouts, send the money by bank or GCash, then record each one.
+- **Settings** holds the commission, the days before a seller is paid, and the tax withheld.
+
+Refunds go through PayMongo, which needs enough balance to cover them. It accepts them for 30 days for QR Ph and 60 days for
+cards, so decide quickly.
+
 ## Delivery fees
 
 Each seller sets their own fees at `/seller/delivery`: one for Metro Manila, one for everywhere else. Sellers who have not
@@ -65,10 +77,10 @@ These change the database in `DATABASE_URL`. For the live shop, run them with it
 2. In Vercel, import the repository with `surprise-frontend` as the root directory, in the region closest to the database.
 3. Add the settings from `.env.example`. The build reads the catalog, so `DATABASE_URL` must be available to it.
 4. Run `npm run db:migrate` with `DATABASE_URL_DIRECT` set to Neon's direct (not pooled) connection string.
-5. In PayMongo, add the webhook `<APP_URL>/api/webhooks/paymongo` for `checkout_session.payment.paid`, and put its secret in `PAYMONGO_WEBHOOK_SECRET`.
+5. In PayMongo, add the webhook `<APP_URL>/api/webhooks/paymongo` for `checkout_session.payment.paid` and `payment.refund.updated`, and put its secret in `PAYMONGO_WEBHOOK_SECRET`.
 6. Register on the live site and make yourself an admin with `npm run admin`.
 7. Set the real standard delivery fees with `npm run delivery`.
-8. Buy something with a test key before switching to live keys.
+8. With a test key, buy something, refund part of it, and check both in PayMongo. Only then switch to live keys.
 
 `vercel.json` runs maintenance once a day, the most the free plan allows. On a paid plan change the schedule to
 `*/5 * * * *`, so unpaid orders are closed, and missed payment notifications and emails recovered, within minutes.

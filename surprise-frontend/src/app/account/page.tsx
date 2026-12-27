@@ -42,7 +42,7 @@ async function Account() {
         <div className="flex flex-wrap gap-2">
           {admin && (
             <Button variant="outline" asChild>
-              <Link href="/admin/sellers">Admin</Link>
+              <Link href="/admin/orders">Admin</Link>
             </Button>
           )}
           <Button variant="outline" asChild>

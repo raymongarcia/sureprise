@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { isValidSignature, readPaidEvent } from "@/server/paymongo";
+import { isRefundEvent, isValidSignature, readPaidEvent } from "@/server/paymongo";
 
 const sign = (body: string, timestamp = "1700000000", secret = "whsk_fake") =>
   createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
@@ -54,4 +54,13 @@ describe("paid event", () => {
     const event = { data: { type, data: { id: "cs_1", attributes: { payments: [] } } } };
     expect(() => readPaidEvent(JSON.stringify(event))).toThrow();
   });
+});
+
+it.each([
+  ["payment.refund.updated", true],
+  ["payment.refunded", true],
+  ["checkout_session.payment.paid", false],
+])("tells whether %s is about a refund", (type, expected) => {
+  expect(isRefundEvent(JSON.stringify({ data: { type } }))).toBe(expected);
+  expect(isRefundEvent(JSON.stringify({ data: { id: "evt_1", type: "event", attributes: { type } } }))).toBe(expected);
 });

@@ -5,6 +5,8 @@ import { orderItems, orders, sellerOrders, sellers, users } from "@/db/schema";
 import { env } from "@/lib/env";
 import type { VisibleFulfilment } from "@/lib/order-status";
 import { sendEmail } from "./email";
+import { listRefunds } from "./orders";
+import { listProblems } from "./problems";
 
 // A seller's part of an order is always looked up by order AND seller, so nobody reaches another seller's part. A part
 // is "unpaid" until the money has arrived, and none of these functions return an unpaid one.
@@ -50,6 +52,10 @@ export async function findSellerOrder(sellerId: number, orderId: string) {
       status: sellerOrders.status,
       productsCentavos: sellerOrders.productsCentavos,
       deliveryFeeCentavos: sellerOrders.deliveryFeeCentavos,
+      commissionBps: sellerOrders.commissionBps,
+      refundedCentavos: sql<number>`${sellerOrders.refundedProductsCentavos} + ${sellerOrders.refundedDeliveryCentavos}`,
+      earnedCentavos: sellerOrders.earnedCentavos,
+      paidOutCentavos: sellerOrders.paidOutCentavos,
       trackingNote: sellerOrders.trackingNote,
       paidAt: sellerOrders.paidAt,
       shippedAt: sellerOrders.shippedAt,
@@ -75,7 +81,9 @@ export async function findSellerOrder(sellerId: number, orderId: string) {
     .from(orderItems)
     .where(and(eq(orderItems.orderId, orderId), eq(orderItems.sellerId, sellerId)))
     .orderBy(asc(orderItems.productId));
-  return { ...part, status: part.status, items };
+  const mine = <T extends { sellerId: number | null }>(rows: T[]) => rows.filter((row) => row.sellerId === sellerId);
+  const [problems, refunds] = [mine(await listProblems(orderId)), mine(await listRefunds(orderId))];
+  return { ...part, status: part.status, items, problems, refunds };
 }
 
 /**

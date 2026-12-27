@@ -27,7 +27,7 @@ test("product API validates its input", async ({ request }) => {
 });
 
 test("private pages send visitors to login", async ({ request }) => {
-  for (const path of ["/account", "/checkout", "/seller", "/seller/orders", "/seller/delivery", "/admin/sellers", "/admin/sellers/1", "/admin/sellers/1/document", "/orders/00000000-0000-4000-8000-000000000000"]) {
+  for (const path of ["/account", "/checkout", "/seller", "/seller/orders", "/seller/delivery", "/seller/payouts", "/admin/orders", "/admin/payouts", "/admin/settings", "/admin/sellers", "/admin/sellers/1", "/admin/sellers/1/document", "/orders/00000000-0000-4000-8000-000000000000"]) {
     const response = await request.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(307);
     expect(response.headers().location, path).toContain("/login?next=");
@@ -54,6 +54,7 @@ test("webhook and maintenance endpoints reject unsigned calls", async ({ request
     releasedOrders: expect.any(Number),
     endedSales: expect.any(Number),
     emailedSellers: expect.any(Number),
+    finishedRefunds: expect.any(Number),
   });
 });
 

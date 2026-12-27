@@ -3,12 +3,13 @@ import { cn } from "@/lib/utils";
 import { countToShip } from "@/server/fulfilment";
 
 /** The shop's name and the tabs shared by the seller's pages. */
-export async function ShopHeader({ shop, current }: { shop: { id: number; slug: string; name: string }; current: "products" | "orders" | "delivery" }) {
+export async function ShopHeader({ shop, current }: { shop: { id: number; slug: string; name: string }; current: "products" | "orders" | "delivery" | "payouts" }) {
   const toShip = await countToShip(shop.id);
   const tabs = [
     { id: "products", href: "/seller", label: "Products" },
     { id: "orders", href: "/seller/orders", label: toShip > 0 ? `Orders (${toShip} to ship)` : "Orders" },
     { id: "delivery", href: "/seller/delivery", label: "Delivery" },
+    { id: "payouts", href: "/seller/payouts", label: "Payouts" },
   ];
   return (
     <div className="mb-6">

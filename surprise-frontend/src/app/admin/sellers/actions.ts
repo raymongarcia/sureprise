@@ -1,11 +1,13 @@
 "use server";
 
-import { updateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
+import type { FormState } from "@/components/simple-form";
 import { env } from "@/lib/env";
+import { percentage, textValues } from "@/lib/form";
 import { sendEmail } from "@/server/email";
-import { DECISIONS, decideSeller, type Decision } from "@/server/sellers";
+import { DECISIONS, decideSeller, saveCommission, type Decision } from "@/server/sellers";
 import { requireAdmin } from "@/server/session";
 
 export type DecisionState = { message?: string };
@@ -49,4 +51,15 @@ export async function decideAction(_previous: DecisionState, form: FormData): Pr
     );
   }
   return {};
+}
+
+export async function saveCommissionAction(_previous: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin("/admin/sellers");
+  const values = textValues(form);
+  const sellerId = z.coerce.number().int().positive().parse(values.sellerId);
+  const rate = values.commission?.trim() ? percentage(50).safeParse(values.commission) : { success: true as const, data: null };
+  if (!rate.success) return { errors: { commission: rate.error.issues[0]!.message }, values };
+  await saveCommission(sellerId, rate.data);
+  revalidatePath(`/admin/sellers/${sellerId}`);
+  return { done: "Saved. New orders use this rate." };
 }

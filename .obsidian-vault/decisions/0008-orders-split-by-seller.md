@@ -28,8 +28,6 @@ its own delivery fee, while the buyer should pay only once.
 
 ## Consequences
 
-- There is no way to cancel or refund a part yet. If a seller cannot ship, someone has to refund it at PayMongo by hand.
-- If a buyer never confirms, a part stays "shipped". Step 4 has to decide when such a seller is paid.
-- A suspended seller cannot open their orders, which protects buyers' addresses. An admin has to handle those orders, and
-  has no page for it until step 4.
+- Cancelling, refunding and paying sellers are covered by ADR 0009.
+- A suspended seller cannot open their orders, which protects buyers' addresses. An admin has to handle those orders.
 - Orders from before this change were split by the migration. Their single delivery fee went to the first seller.

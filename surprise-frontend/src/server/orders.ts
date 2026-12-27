@@ -2,11 +2,13 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db, type Transaction } from "@/db";
-import { orderItems, orders, products, sellerOrders, sellers } from "@/db/schema";
+import { orderItems, orders, products, refunds, sellerOrders, sellers } from "@/db/schema";
 import type { CartLine } from "@/lib/cart";
 import { quoteDelivery, type Delivery } from "@/lib/delivery";
 import { currentPrice, visible } from "./catalog-queries";
 import { loadDeliveryFees } from "./delivery";
+import { listProblems } from "./problems";
+import { loadSettings } from "./settings";
 import { closeCheckoutSession, createCheckoutSession, type Payment, type PaymentLine } from "./paymongo";
 
 const HOLD_MINUTES = 30;
@@ -135,7 +137,10 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
     for (const { sellerId, unitPriceCentavos, quantity } of items) {
       productsBySeller.set(sellerId, (productsBySeller.get(sellerId) ?? 0) + unitPriceCentavos * quantity);
     }
-    const deliveryFees = await loadDeliveryFees([...productsBySeller.keys()], tx);
+    const sellerIds = [...productsBySeller.keys()];
+    const deliveryFees = await loadDeliveryFees(sellerIds, tx);
+    const { commissionBps } = await loadSettings(tx);
+    const ownRates = await tx.select({ id: sellers.id, bps: sellers.commissionBps }).from(sellers).where(inArray(sellers.id, sellerIds));
     const shops = [...productsBySeller].map(([sellerId, productsCentavos]) => ({
       sellerId,
       productsCentavos,
@@ -147,7 +152,8 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
       if (deliveryFeeCentavos == null) {
         throw new CheckoutError("no-delivery", "One of the shops does not deliver to this province. Choose another address or change your cart.");
       }
-      return { orderId, sellerId, productsCentavos, deliveryFeeCentavos };
+      const ownRate = ownRates.find((seller) => seller.id === sellerId)?.bps;
+      return { orderId, sellerId, productsCentavos, deliveryFeeCentavos, commissionBps: ownRate ?? commissionBps };
     });
     const totalCentavos = parts.reduce((sum, part) => sum + part.productsCentavos, 0) + deliveryCentavos;
     if (totalCentavos !== input.expectedTotalCentavos) {
@@ -218,8 +224,11 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
   return { orderId: held.id, nextUrl: saved.checkoutUrl, soldOutSlugs: held.soldOutSlugs };
 }
 
-async function addToProducts(tx: Transaction, orderId: string, column: "stock" | "salesCount") {
-  const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+async function addToProducts(tx: Transaction, orderId: string, column: "stock" | "salesCount", sellerId?: number) {
+  const items = await tx
+    .select()
+    .from(orderItems)
+    .where(and(eq(orderItems.orderId, orderId), sellerId === undefined ? undefined : eq(orderItems.sellerId, sellerId)));
   for (const { productId, quantity } of byProductId(items)) {
     await tx
       .update(products)
@@ -227,6 +236,9 @@ async function addToProducts(tx: Transaction, orderId: string, column: "stock" |
       .where(eq(products.id, productId));
   }
 }
+
+/** Puts an order's items back in stock, or only one seller's. The caller makes sure it happens once. */
+export const returnStock = (tx: Transaction, orderId: string, sellerId?: number) => addToProducts(tx, orderId, "stock", sellerId);
 
 /** Gives an unpaid order's stock back. Safe to call twice: only the call that changes the status does it. */
 async function expireOrder(orderId: string, { onlyWithoutSession = false } = {}): Promise<boolean> {
@@ -280,8 +292,10 @@ export async function settleOrder(
         status,
         checkoutSessionId: sessionId,
         paymentId: payment.id,
+        paymentMethod: payment.method,
         paidCentavos: payment.amountCentavos,
         paidAt: sql`now()`,
+        attentionReason: matches ? null : order.status === "pending" ? "wrong_amount" : "late",
       })
       .where(eq(orders.id, order.id));
     if (matches) {
@@ -291,6 +305,36 @@ export async function settleOrder(
     } else console.error(`Order ${order.id} needs attention: was ${order.status}, received ${payment.amountCentavos}`);
     return status;
   });
+}
+
+/**
+ * Lets an order through that was paid after its stock had been released, by taking the stock again. Returns false when
+ * something has sold out since, or the order is not in that situation.
+ */
+export async function acceptLateOrder(orderId: string): Promise<boolean> {
+  class SoldOut extends Error {}
+  try {
+    return await db.transaction(async (tx) => {
+      const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
+      if (order?.status !== "needs_attention" || order.attentionReason !== "late" || order.paidCentavos !== order.totalCentavos) return false;
+      const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+      for (const { productId, quantity } of byProductId(items)) {
+        const taken = await tx
+          .update(products)
+          .set({ stock: sql`${products.stock} - ${quantity}` })
+          .where(and(eq(products.id, productId), sql`${products.stock} >= ${quantity}`))
+          .returning({ id: products.id });
+        if (taken.length === 0) throw new SoldOut();
+      }
+      await tx.update(orders).set({ status: "paid", attentionReason: null }).where(eq(orders.id, orderId));
+      await tx.update(sellerOrders).set({ status: "to_ship", paidAt: sql`now()` }).where(eq(sellerOrders.orderId, orderId));
+      await addToProducts(tx, orderId, "salesCount");
+      return true;
+    });
+  } catch (error) {
+    if (error instanceof SoldOut) return false;
+    throw error;
+  }
 }
 
 /**
@@ -365,6 +409,23 @@ export function listOrders(userId: string) {
     .limit(50);
 }
 
+/** Refunds without who made them, for buyers and sellers. */
+export function listRefunds(orderId: string) {
+  return db
+    .select({
+      id: refunds.id,
+      sellerId: refunds.sellerId,
+      productsCentavos: refunds.productsCentavos,
+      deliveryCentavos: refunds.deliveryCentavos,
+      message: refunds.message,
+      status: refunds.status,
+      createdAt: refunds.createdAt,
+    })
+    .from(refunds)
+    .where(eq(refunds.orderId, orderId))
+    .orderBy(asc(refunds.createdAt));
+}
+
 /** Returns the order, with a part for each shop, only if it belongs to this user. */
 export async function findOrder(userId: string, orderId: string) {
   const [order] = await db
@@ -388,11 +449,25 @@ export async function findOrder(userId: string, orderId: string) {
       deliveryFeeCentavos: sellerOrders.deliveryFeeCentavos,
       trackingNote: sellerOrders.trackingNote,
       shippedAt: sellerOrders.shippedAt,
+      refundedCentavos: sql<number>`${sellerOrders.refundedProductsCentavos} + ${sellerOrders.refundedDeliveryCentavos}`,
+      paidOut: sql<boolean>`${sellerOrders.paidOutCentavos} <> 0`,
     })
     .from(sellerOrders)
     .innerJoin(sellers, eq(sellers.id, sellerOrders.sellerId))
     .where(eq(sellerOrders.orderId, orderId))
     .orderBy(asc(sellerOrders.sellerId));
   const items = await db.select().from(orderItems).where(eq(orderItems.orderId, orderId)).orderBy(asc(orderItems.productId));
-  return { ...order, parts: parts.map((part) => ({ ...part, items: items.filter((item) => item.sellerId === part.sellerId) })) };
+  const problems = await listProblems(orderId);
+  const refundRows = await listRefunds(orderId);
+  return {
+    ...order,
+    /** Only for a payment that was given back as a whole. */
+    refunds: refundRows.filter((refund) => refund.sellerId === null),
+    parts: parts.map((part) => ({
+      ...part,
+      items: items.filter((item) => item.sellerId === part.sellerId),
+      problems: problems.filter((problem) => problem.sellerId === part.sellerId),
+      refunds: refundRows.filter((refund) => refund.sellerId === part.sellerId),
+    })),
+  };
 }

@@ -7,6 +7,7 @@ import { SELLER_STATUS, type SellerStatus } from "@/lib/seller";
 import { cn } from "@/lib/utils";
 import { countSellers, listSellers } from "@/server/sellers";
 import { requireAdmin } from "@/server/session";
+import { AdminNav } from "../admin-nav";
 
 export const ensureStatic = "prefetch";
 export const metadata: Metadata = { title: "Sellers", robots: { index: false } };
@@ -30,6 +31,7 @@ async function Sellers({ searchParams }: Pick<Props, "searchParams">) {
   const [counts, sellers] = await Promise.all([countSellers(), listSellers(status)]);
   return (
     <>
+      <AdminNav current="sellers" />
       <h1 className="text-2xl font-bold">Sellers</h1>
       <nav aria-label="Seller status" className="my-6 flex flex-wrap gap-2">
         {(Object.entries(SELLER_STATUS) as [SellerStatus, string][]).map(([value, label]) => (

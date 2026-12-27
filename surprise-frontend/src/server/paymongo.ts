@@ -5,7 +5,12 @@ import { env } from "@/lib/env";
 
 const paymentSchema = z.object({
   id: z.string(),
-  attributes: z.object({ amount: z.int(), currency: z.string(), status: z.string() }),
+  attributes: z.object({
+    amount: z.int(),
+    currency: z.string(),
+    status: z.string(),
+    source: z.object({ type: z.string() }).nullish(),
+  }),
 });
 
 const sessionSchema = z.object({
@@ -19,7 +24,7 @@ const sessionSchema = z.object({
 });
 export type CheckoutSession = z.infer<typeof sessionSchema>;
 
-export type Payment = { id: string; amountCentavos: number; currency: string };
+export type Payment = { id: string; amountCentavos: number; currency: string; method: string | null };
 
 export class PayMongoError extends Error {
   constructor(readonly status: number) {
@@ -27,7 +32,7 @@ export class PayMongoError extends Error {
   }
 }
 
-async function request(method: "GET" | "POST", path: string, body?: unknown, idempotencyKey?: string) {
+async function request<T>(schema: z.ZodType<T>, method: "GET" | "POST", path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
   const { PAYMONGO_API_BASE, PAYMONGO_SECRET_KEY } = env();
   if (!PAYMONGO_SECRET_KEY) throw new Error("PAYMONGO_SECRET_KEY is not set");
   const response = await fetch(`${PAYMONGO_API_BASE}/v1/${path}`, {
@@ -42,7 +47,7 @@ async function request(method: "GET" | "POST", path: string, body?: unknown, ide
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new PayMongoError(response.status);
-  return z.object({ data: sessionSchema }).parse(await response.json()).data;
+  return z.object({ data: schema }).parse(await response.json()).data;
 }
 
 export type PaymentLine = { name: string; unitPriceCentavos: number; quantity: number };
@@ -62,12 +67,14 @@ export function createCheckoutSession(order: { id: string; lines: PaymentLine[] 
     success_url: `${APP_URL}/orders/${order.id}?placed=1`,
     cancel_url: `${APP_URL}/cart`,
   };
-  return request("POST", "checkout_sessions", { data: { attributes } }, order.id);
+  return request(sessionSchema, "POST", "checkout_sessions", { data: { attributes } }, order.id);
 }
 
 export function findPaidPayment(session: CheckoutSession): Payment | null {
   const paid = session.attributes.payments?.find((payment) => payment.attributes.status === "paid");
-  return paid ? { id: paid.id, amountCentavos: paid.attributes.amount, currency: paid.attributes.currency } : null;
+  if (!paid) return null;
+  const { amount, currency, source } = paid.attributes;
+  return { id: paid.id, amountCentavos: amount, currency, method: source?.type ?? null };
 }
 
 export type CloseResult = { state: "closed" } | { state: "paid"; payment: Payment } | { state: "open" };
@@ -79,17 +86,50 @@ export type CloseResult = { state: "closed" } | { state: "paid"; payment: Paymen
 export async function closeCheckoutSession(sessionId: string): Promise<CloseResult> {
   const path = `checkout_sessions/${encodeURIComponent(sessionId)}`;
   try {
-    await request("POST", `${path}/expire`);
+    await request(sessionSchema, "POST", `${path}/expire`);
     return { state: "closed" };
   } catch (error) {
     // 400 means already expired, already paid, or a payment is still processing. Look to find out which.
     if (!(error instanceof PayMongoError) || error.status !== 400) throw error;
   }
-  const session = await request("GET", path);
+  const session = await request(sessionSchema, "GET", path);
   const payment = findPaidPayment(session);
   if (payment) return { state: "paid", payment };
   return { state: session.attributes.status === "expired" ? "closed" : "open" };
 }
+
+const refundSchema = z.object({ id: z.string(), attributes: z.object({ status: z.string() }) });
+export type ProviderRefund = { id: string; status: "pending" | "succeeded" | "failed" };
+
+const toRefund = ({ id, attributes }: z.infer<typeof refundSchema>): ProviderRefund => ({
+  id,
+  // Anything else PayMongo may answer, such as "refunding", means it is still on its way.
+  status: attributes.status === "succeeded" || attributes.status === "failed" ? attributes.status : "pending",
+});
+
+/** `id` is our own id of the refund. Asking again with the same one does not refund twice. */
+export async function createRefund(refund: { id: string; paymentId: string; amountCentavos: number }): Promise<ProviderRefund> {
+  const attributes = {
+    amount: refund.amountCentavos,
+    payment_id: refund.paymentId,
+    reason: "requested_by_customer",
+    notes: `Sureprise refund ${refund.id}`,
+  };
+  return toRefund(await request(refundSchema, "POST", "refunds", { data: { attributes } }, refund.id));
+}
+
+export async function retrieveRefund(providerId: string): Promise<ProviderRefund> {
+  return toRefund(await request(refundSchema, "GET", `refunds/${encodeURIComponent(providerId)}`));
+}
+
+/**
+ * QR Ph refunds go through a separate process, where the customer has to open a link to receive the money. An admin makes
+ * them in PayMongo's dashboard.
+ */
+export const REFUND_BY_HAND = ["qrph"];
+
+/** Days in which PayMongo accepts a refund, by payment method. */
+export const REFUND_DAYS: Record<string, number> = { qrph: 30, card: 60, gcash: 180, paymaya: 365 };
 
 /** Checks the Paymongo-Signature header: "t=<timestamp>,te=<test signature>,li=<live signature>". */
 export function isValidSignature(rawBody: string, header: string | null): boolean {
@@ -116,6 +156,12 @@ const eventSchema = z.object({
     attributes: z.object({ type: z.string().optional(), data: z.unknown().optional() }).optional(),
   }),
 });
+
+/** True for news about a refund. Its contents are not used: the refund is looked up at PayMongo instead. */
+export function isRefundEvent(rawBody: string): boolean {
+  const { data } = eventSchema.parse(JSON.parse(rawBody));
+  return [data.type, data.attributes?.type].some((type) => type?.startsWith("payment.refund"));
+}
 
 /** Returns the paid session, or null for events this shop does not use. Throws if a paid event is malformed. */
 export function readPaidEvent(rawBody: string): { session: CheckoutSession; payment: Payment } | null {

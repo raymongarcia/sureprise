@@ -18,3 +18,8 @@ export async function sendEmail({ to, subject, text }: Email): Promise<void> {
   });
   if (!response.ok) throw new Error(`Email provider answered ${response.status}`);
 }
+
+/** For news that is also on the site, where a failed email must not undo what was done. */
+export async function tryEmail(email: Email): Promise<void> {
+  await sendEmail(email).catch((error) => console.error(`Could not send "${email.subject}":`, error instanceof Error ? error.message : error));
+}

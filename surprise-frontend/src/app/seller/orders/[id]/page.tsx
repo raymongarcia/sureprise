@@ -9,6 +9,11 @@ import { formatPeso } from "@/lib/money";
 import { FULFILMENT } from "@/lib/order-status";
 import { findSellerOrder } from "@/server/fulfilment";
 import { requireShop } from "@/server/session";
+import { ProblemList, RefundList } from "@/components/problem-list";
+import { SimpleForm } from "@/components/simple-form";
+import { toPercentInput } from "@/lib/form";
+import { loadSettings } from "@/server/settings";
+import { cannotShipAction } from "../actions";
 import { ShipForm } from "./ship-form";
 
 export const ensureStatic = "prefetch";
@@ -34,6 +39,9 @@ async function SellerOrder({ params }: Pick<Props, "params">) {
   const shop = await requireShop("/seller/orders");
   const order = z.uuid().safeParse(id).success ? await findSellerOrder(shop.id, id) : null;
   if (!order) notFound();
+  const { payoutAfterDays } = await loadSettings();
+  const hasOpenProblem = order.problems.some((problem) => !problem.resolvedAt);
+  const commission = order.productsCentavos + order.deliveryFeeCentavos - order.refundedCentavos - order.earnedCentavos;
   const dates = [
     order.paidAt && `Paid ${formatDate(order.paidAt)}`,
     order.shippedAt && `shipped ${formatDate(order.shippedAt)}`,
@@ -80,12 +88,52 @@ async function SellerOrder({ params }: Pick<Props, "params">) {
           {order.city}, {order.province}
         </address>
       </Card>
-      {order.status === "received" ? (
+      <ProblemList problems={order.problems} />
+      <RefundList refunds={order.refunds} />
+      <Card className="p-6 text-sm">
+        <h2 className="text-base font-bold">What you earn</h2>
+        <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 tabular-nums">
+          <dt>Products and delivery</dt>
+          <dd className="text-right">{formatPeso(order.productsCentavos + order.deliveryFeeCentavos)}</dd>
+          {order.refundedCentavos > 0 && (
+            <>
+              <dt>Refunded to the buyer</dt>
+              <dd className="text-right">−{formatPeso(order.refundedCentavos)}</dd>
+            </>
+          )}
+          <dt>Commission, {toPercentInput(order.commissionBps)}% of products</dt>
+          <dd className="text-right">−{formatPeso(commission)}</dd>
+          <dt className="font-bold">You earn</dt>
+          <dd className="text-right font-bold">{formatPeso(order.earnedCentavos)}</dd>
+        </dl>
+        <p className="mt-3 text-muted-foreground">
+          {order.status === "cancelled"
+            ? "This order was cancelled."
+            : order.paidOutCentavos !== 0
+              ? "This is included in a payout."
+              : hasOpenProblem
+                ? "On hold until the problem is solved."
+                : `Paid out after the buyer confirms, or ${payoutAfterDays} days after you ship it.`}
+        </p>
+      </Card>
+      {order.status === "cancelled" ? null : order.status === "received" ? (
         order.trackingNote && <p className="whitespace-pre-line break-words text-sm">{order.trackingNote}</p>
       ) : (
         <Card className="p-6">
           <ShipForm orderId={order.orderId} shipped={order.status === "shipped"} trackingNote={order.trackingNote} />
         </Card>
+      )}
+      {order.status === "to_ship" && !hasOpenProblem && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium">I cannot send this order</summary>
+          <SimpleForm
+            className="mt-4"
+            action={cannotShipAction}
+            hidden={{ orderId: order.orderId }}
+            submitLabel="Ask Sureprise to refund the buyer"
+            fields={[{ name: "message", label: "Why not?", type: "textarea", required: true, maxLength: 1000, hint: "The buyer will see this." }]}
+          />
+        </details>
       )}
       <p className="text-xs text-muted-foreground">Order {order.orderId}</p>
     </div>

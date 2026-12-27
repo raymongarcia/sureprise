@@ -1,7 +1,8 @@
 import { after } from "next/server";
 import { emailNewOrders } from "@/server/fulfilment";
 import { settleOrder } from "@/server/orders";
-import { isValidSignature, readPaidEvent } from "@/server/paymongo";
+import { isRefundEvent, isValidSignature, readPaidEvent } from "@/server/paymongo";
+import { checkPendingRefunds } from "@/server/refunds";
 
 export async function POST(request: Request) {
   const body = await request.text();
@@ -11,6 +12,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid signature" }, { status: 401 });
   }
   // Anything thrown from here becomes a 500, which makes PayMongo retry.
+  if (isRefundEvent(body)) {
+    after(() => checkPendingRefunds());
+    return Response.json({ result: "checking" });
+  }
   const event = readPaidEvent(body);
   if (!event) return Response.json({ result: "ignored" });
   const { session, payment } = event;
