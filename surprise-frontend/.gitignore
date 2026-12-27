@@ -12,6 +12,11 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+
+# local Postgres data (npm run db:start)
+/.local/
 
 # next.js
 /.next/
@@ -30,8 +35,10 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files: only the example and the local-only defaults are committed
 .env*
+!.env.example
+!.env.development
 
 # vercel
 .vercel
@@ -40,9 +47,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# next-video
+# local videos (host them on a CDN instead of committing them)
 videos/*
-!videos/*.json
-!videos/*.js
-!videos/*.ts
 public/_next-video

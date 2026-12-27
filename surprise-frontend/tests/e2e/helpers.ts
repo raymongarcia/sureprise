@@ -1,0 +1,42 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { E2E } from "./settings";
+
+export const PASSWORD = "correct horse battery";
+
+/** Waits for the newest email sent to an address and returns the link in it. */
+export async function linkFromEmail(email: string, subject: string): Promise<string> {
+  let link: string | undefined;
+  await expect(async () => {
+    const response = await fetch(`${E2E.mockUrl}/emails?to=${encodeURIComponent(email)}`);
+    const emails = (await response.json()) as { subject: string; text: string }[];
+    link = emails.findLast((message) => message.subject === subject)?.text.match(/https?:\/\/\S+/)?.[0];
+    expect(link).toBeTruthy();
+  }).toPass({ timeout: 10_000 });
+  return link!;
+}
+
+export async function register(page: Page, email: string, path = "/register") {
+  await page.goto(path);
+  await page.getByLabel("Name").fill("Maria Santos");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Register" }).click();
+  await expect(page.getByText(`Check ${email}`)).toBeVisible();
+}
+
+const randomByte = () => Math.floor(Math.random() * 255);
+
+/** Poses as a different visitor, so the per-address limits on login do not mix. */
+export const differentVisitor = () => ({ "x-forwarded-for": `10.${randomByte()}.${randomByte()}.${randomByte()}` });
+
+/** Opens a separate browser session and signs in a new, confirmed account. */
+export async function newAccount(browser: Browser) {
+  const context = await browser.newContext({ baseURL: E2E.appUrl, extraHTTPHeaders: differentVisitor() });
+  const page = await context.newPage();
+  const email = `${randomUUID()}@example.test`;
+  await register(page, email);
+  await page.goto(await linkFromEmail(email, "Confirm your email for Sureprise"));
+  await expect(page.getByRole("heading", { name: "Hi, Maria Santos" })).toBeVisible();
+  return { page, email };
+}
