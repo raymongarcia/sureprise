@@ -20,7 +20,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "delivery": "tsx scripts/delivery.ts"
+    "delivery": "tsx scripts/delivery.ts",
+    "admin": "tsx scripts/admin.ts"
   },
   "devDependencies": {
     "@next/env": "^16.5.3",

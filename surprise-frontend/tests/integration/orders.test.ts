@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, pool } from "@/db";
-import { deliveryZones, orders, products, users } from "@/db/schema";
+import { deliveryZones, orders } from "@/db/schema";
 import {
   CheckoutError,
   endFinishedSales,
@@ -13,6 +13,7 @@ import {
 } from "@/server/orders";
 import { findPaidPayment } from "@/server/paymongo";
 import { startMockServices, type MockServices } from "../mock-services";
+import { addProduct, addUser, emptyDatabase, getProduct } from "./helpers";
 
 let paymongo: MockServices;
 
@@ -25,7 +26,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   Object.assign(paymongo.state, { failCreate: false, createDelayMs: 0 });
-  await db.execute(sql`truncate order_items, orders, products, users cascade`);
+  await emptyDatabase();
   // Most tests are about stock and payment, so delivery is free unless a test sets a fee.
   await db.update(deliveryZones).set({ feeCentavos: 0, freeOverCentavos: null });
 });
@@ -38,25 +39,6 @@ const delivery = {
   province: "Cebu",
   giftMessage: "",
 };
-
-async function addUser() {
-  const id = randomUUID();
-  await db.insert(users).values({ id, name: "Buyer", email: `${id}@example.test` });
-  return id;
-}
-
-async function addProduct(values: Partial<typeof products.$inferInsert> = {}) {
-  const [row] = await db
-    .insert(products)
-    .values({ slug: randomUUID(), name: "Box", categoryId: 1, priceCentavos: 50_000, stock: 5, ...values })
-    .returning({ id: products.id });
-  return row!.id;
-}
-
-async function getProduct(id: number) {
-  const [row] = await db.select().from(products).where(eq(products.id, id));
-  return row!;
-}
 
 async function getOrder(id: string) {
   const [row] = await db.select().from(orders).where(eq(orders.id, id));
@@ -86,7 +68,7 @@ const makeOverdue = (orderId: string) =>
 describe("holding stock", () => {
   it("never sells more than there is, with 40 buyers racing for 5 items", async () => {
     const productId = await addProduct({ stock: 5 });
-    const buyers = await Promise.all(Array.from({ length: 40 }, addUser));
+    const buyers = await Promise.all(Array.from({ length: 40 }, () => addUser()));
     const results = await Promise.allSettled(buyers.map((userId) => buy(userId, productId)));
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(5);
     for (const result of results) {
@@ -98,7 +80,7 @@ describe("holding stock", () => {
   it("does not deadlock when carts list the same products in opposite orders", async () => {
     const a = await addProduct({ stock: 100 });
     const b = await addProduct({ stock: 100 });
-    const buyers = await Promise.all(Array.from({ length: 30 }, addUser));
+    const buyers = await Promise.all(Array.from({ length: 30 }, () => addUser()));
     await Promise.all(
       buyers.map((userId, i) => {
         const lines = [

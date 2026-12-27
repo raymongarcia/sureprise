@@ -45,6 +45,7 @@ export function decodeCursor(raw: string): Cursor | null {
 /** Query string accepted by GET /api/products. Unknown keys are rejected so they cannot bust the CDN cache. */
 export const productQuerySchema = z.strictObject({
   category: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(),
+  shop: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(),
   sort: z.enum(Object.keys(SORTS) as [Sort, ...Sort[]]).default("popular"),
   q: z.string().max(200).transform(normalizeSearch).optional(),
   cursor: z

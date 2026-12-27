@@ -5,8 +5,9 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, SelectField } from "@/components/ui/field";
-import { deliveryFee, PROVINCES, zoneSlugFor, type DeliveryZone } from "@/lib/delivery";
+import { deliveryFee, zoneSlugFor, type DeliveryZone } from "@/lib/delivery";
 import { formatPeso } from "@/lib/money";
+import { PROVINCES } from "@/lib/provinces";
 import { placeOrderAction, type CheckoutState } from "./actions";
 
 type Props = {
@@ -41,12 +42,12 @@ export function CheckoutForm({ formKey, items, productsCentavos, zones }: Props)
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="City or municipality" autoComplete="address-level2" required maxLength={100} {...field("city")} />
             <SelectField
+              // React empties the form after each submission, so start it again from what the buyer chose.
+              key={state.values?.province}
               label="Province"
               autoComplete="address-level1"
               required
               {...field("province")}
-              // React empties the form after each submission, so start it again from what the buyer chose.
-              key={state.values?.province}
               onChange={(event) => setProvince(event.target.value)}
             >
               <option value="">Choose a province</option>

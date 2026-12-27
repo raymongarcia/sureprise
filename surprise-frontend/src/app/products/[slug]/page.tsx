@@ -44,6 +44,12 @@ export default async function ProductPage({ params }: Props) {
             {product.category.name}
           </Link>
           <h1 className="text-3xl font-bold">{product.name}</h1>
+          <p className="text-sm">
+            Sold by{" "}
+            <Link href={`/shops/${product.shop.slug}`} className="font-medium underline">
+              {product.shop.name}
+            </Link>
+          </p>
           <Price now={product.priceCentavos} was={product.wasPriceCentavos} className="text-2xl" />
           {product.saleEndsAt && (
             <p className="text-sm font-bold text-red-700">

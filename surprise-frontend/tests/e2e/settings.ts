@@ -9,7 +9,7 @@ export const E2E = {
   mockPort,
   mockUrl,
   appEnv: {
-    NODE_ENV: "production",
+    NODE_ENV: "production" as const,
     DATABASE_URL: process.env.E2E_DATABASE_URL ?? "postgres://postgres@127.0.0.1:54329/sureprise_e2e",
     REDIS_URL: process.env.TEST_REDIS_URL ?? "",
     APP_URL: appUrl,

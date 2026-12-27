@@ -5,7 +5,7 @@ import { db, type Transaction } from "@/db";
 import { deliveryZones, orderItems, orders, products } from "@/db/schema";
 import type { CartLine } from "@/lib/cart";
 import { deliveryFee, zoneSlugFor, type Delivery, type DeliveryZone } from "@/lib/delivery";
-import { currentPrice } from "./catalog-queries";
+import { currentPrice, visible } from "./catalog-queries";
 import { closeCheckoutSession, createCheckoutSession, type Payment } from "./paymongo";
 
 const HOLD_MINUTES = 30;
@@ -117,7 +117,7 @@ function holdStock(input: PlaceOrderInput): Promise<HeldOrder> {
       const [taken] = await tx
         .update(products)
         .set({ stock: sql`${products.stock} - ${quantity}` })
-        .where(and(eq(products.id, productId), sql`${products.active}`, sql`${products.stock} >= ${quantity}`))
+        .where(and(eq(products.id, productId), visible, sql`${products.stock} >= ${quantity}`))
         .returning({ slug: products.slug, name: products.name, unitPriceCentavos: currentPrice, stock: products.stock });
       if (!taken) {
         throw new CheckoutError(

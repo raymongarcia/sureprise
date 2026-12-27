@@ -9,12 +9,13 @@ type Props = {
   /** First page, rendered on the server in the "popular" order. */
   initial: ProductPage;
   category?: string;
+  shop?: string;
   search?: string;
   sortable?: boolean;
   emptyMessage?: string;
 };
 
-export function ProductGrid({ initial, category, search, sortable = false, emptyMessage = "No products here yet." }: Props) {
+export function ProductGrid({ initial, category, shop, search, sortable = false, emptyMessage = "No products here yet." }: Props) {
   const [page, setPage] = useState(initial);
   const [sort, setSort] = useState<Sort>("popular");
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
@@ -26,6 +27,7 @@ export function ProductGrid({ initial, category, search, sortable = false, empty
     setStatus("loading");
     const params = new URLSearchParams();
     if (category) params.set("category", category);
+    if (shop) params.set("shop", shop);
     if (search) params.set("q", search);
     params.set("sort", nextSort);
     if (cursor) params.set("cursor", cursor);
@@ -70,9 +72,10 @@ export function ProductGrid({ initial, category, search, sortable = false, empty
         </label>
       )}
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4" aria-busy={status === "loading"}>
-        {page.products.map((product) => (
+        {page.products.map((product, i) => (
           <li key={product.id}>
-            <ProductCard product={product} />
+            {/* On the pages that offer sorting, the first row is visible straight away. */}
+            <ProductCard product={product} eager={sortable && i < 4} />
           </li>
         ))}
       </ul>

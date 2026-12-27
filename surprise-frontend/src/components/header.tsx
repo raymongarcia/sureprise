@@ -35,6 +35,9 @@ export async function Header() {
           </Button>
         </nav>
         <div className="flex items-center gap-4">
+          <Link href="/sell" className="hidden text-sm hover:underline lg:block">
+            Sell on Sureprise
+          </Link>
           <a href={PHONE.href} className="hidden items-center gap-2 text-sm hover:underline sm:flex">
             <Phone aria-hidden className="size-4" />
             {PHONE.display}

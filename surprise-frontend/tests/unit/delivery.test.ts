@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { deliveryFee, PROVINCES, zoneSlugFor } from "@/lib/delivery";
+import { deliveryFee, zoneSlugFor } from "@/lib/delivery";
+import { PROVINCES } from "@/lib/provinces";
 
 const zone = { slug: "provinces", name: "Provinces", feeCentavos: 20_000, freeOverCentavos: 200_000 };
 

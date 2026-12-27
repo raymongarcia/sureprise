@@ -38,6 +38,16 @@ test("products can be sorted by price", async ({ page }) => {
   await expect(names).toHaveText(["Pets Secret Envelope", "Pets Mystery Bag", "Pets Surprise Box"]);
 });
 
+test("a product leads to its shop, which lists only its own products", async ({ page }) => {
+  await page.goto("/products/pets-surprise-box");
+  await page.getByRole("main").getByRole("link", { name: "Sureprise" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Sureprise" })).toBeVisible();
+  const products = page.getByRole("main").getByRole("listitem");
+  await expect(products).toHaveCount(12);
+  await page.getByRole("button", { name: "Load More" }).click();
+  await expect(products).toHaveCount(24);
+});
+
 test("search finds products and explains an empty result", async ({ page }) => {
   await page.goto("/");
   const box = page.getByRole("searchbox", { name: "Search products" });
@@ -89,7 +99,7 @@ test("browsing never asks the server for the cart or account", async ({ page }) 
 });
 
 test("no page scrolls sideways", async ({ page }) => {
-  for (const path of ["/", "/categories", "/products/pets-mystery-bag", "/login", "/cart"]) {
+  for (const path of ["/", "/categories", "/products/pets-mystery-bag", "/shops/sureprise", "/sell", "/login", "/cart"]) {
     await page.goto(path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, path).toBeLessThanOrEqual(0);

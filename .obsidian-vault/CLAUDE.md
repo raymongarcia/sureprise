@@ -2,8 +2,8 @@
 
 ## Project
 
-Sureprise is an online shop for surprise boxes and gifts in the Philippines. The app is in `surprise-frontend/`. Its
-`README.md` explains how to run, test and deploy it.
+Sureprise is a marketplace for surprise boxes and gifts in the Philippines, where approved sellers have their own shops.
+The app is in `surprise-frontend/`. Its `README.md` explains how to run, test and deploy it.
 
 ## Tech Stack
 
@@ -27,9 +27,13 @@ Last updated: 2026-12-27 (rebuilt on branch `rebuild/next16-postgres`)
 - Home, category, product and search pages
 - Accounts: register, confirm email, login, reset password, change name and password
 - Cart, checkout, delivery fee by area, stock holds, PayMongo payment, order pages
+- Marketplace step 1: seller applications, admin approval and suspension, shop pages, products owned by sellers
 - Scheduled maintenance: closes unpaid orders, recovers missed payments, ends sales
 
 ### In progress
+
+Marketplace (ADR 0006), step 1 of 5 done. Next is step 2, the seller dashboard: products, photos, stock and sales. Then
+(3) cart, delivery fees and orders split by seller, (4) admin page, commission and payout report, (5) security and load tests.
 
 ### Broken / Blocked
 
@@ -39,7 +43,8 @@ Last updated: 2026-12-27 (rebuilt on branch `rebuild/next16-postgres`)
 ### Not yet implemented or verified
 
 - Not verified: the real PayMongo API and webhook, and Redis (tests use stand-ins)
-- No admin page for products, stock and orders
+- Sellers cannot add products yet. Admins can only manage sellers, not products or orders
+- The tax and liability rules for marketplaces need checking with an accountant
 - Delivery fees are examples (100 and 200 pesos). Set real ones with `npm run delivery`
 - No product photos, reviews, blog or map
 - Footer pages (terms, privacy, FAQs and others) have no content
@@ -53,6 +58,7 @@ These are settled. Do not reopen them without a good reason. ADRs live in `.obsi
 - Public pages are static and identical for every visitor (ADR 0003).
 - Orders hold stock before payment, and only the webhook marks them paid (ADR 0004).
 - Delivery is charged by area, with amounts the seller sets (ADR 0005).
+- Marketplace where an admin approves each seller (ADR 0006).
 
 ## File Map
 

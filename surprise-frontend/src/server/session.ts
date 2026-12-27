@@ -1,7 +1,8 @@
 import "server-only";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { auth } from "./auth";
+import { isAdmin } from "./sellers";
 
 export type CurrentUser = { id: string; name: string; email: string };
 
@@ -12,4 +13,10 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
 export async function requireUser(returnTo: string): Promise<CurrentUser> {
   return (await getCurrentUser()) ?? redirect(`/login?next=${encodeURIComponent(returnTo)}`);
+}
+
+/** For everything under /admin. Asks the database each time, so removing an admin works at once. */
+export async function requireAdmin(returnTo: string): Promise<CurrentUser> {
+  const user = await requireUser(returnTo);
+  return (await isAdmin(user.id)) ? user : notFound();
 }

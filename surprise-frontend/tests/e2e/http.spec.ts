@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { E2E } from "./settings";
 
 test("public pages can be cached by a CDN and set no cookies", async ({ request }) => {
-  for (const path of ["/", "/categories", "/categories/pets", "/products/pets-surprise-box", "/login"]) {
+  for (const path of ["/", "/categories", "/categories/pets", "/products/pets-surprise-box", "/shops/sureprise", "/sell", "/login"]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     expect(response.headers()["cache-control"], path).toMatch(/s-maxage=\d+/);
@@ -11,7 +11,7 @@ test("public pages can be cached by a CDN and set no cookies", async ({ request 
 });
 
 test("missing products and categories answer 404", async ({ request }) => {
-  for (const path of ["/products/does-not-exist", "/categories/does-not-exist", "/nope"]) {
+  for (const path of ["/products/does-not-exist", "/categories/does-not-exist", "/shops/does-not-exist", "/nope"]) {
     expect((await request.get(path)).status(), path).toBe(404);
   }
 });
@@ -23,10 +23,11 @@ test("product API validates its input", async ({ request }) => {
   expect((await request.get("/api/products?bust=1")).status()).toBe(400);
   expect((await request.get("/api/products?cursor=abc")).status()).toBe(400);
   expect((await request.get("/api/products?category=nope")).status()).toBe(404);
+  expect((await request.get("/api/products?shop=nope")).status()).toBe(404);
 });
 
 test("private pages send visitors to login", async ({ request }) => {
-  for (const path of ["/account", "/checkout", "/orders/00000000-0000-4000-8000-000000000000"]) {
+  for (const path of ["/account", "/checkout", "/seller", "/admin/sellers", "/admin/sellers/1", "/admin/sellers/1/document", "/orders/00000000-0000-4000-8000-000000000000"]) {
     const response = await request.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(307);
     expect(response.headers().location, path).toContain("/login?next=");

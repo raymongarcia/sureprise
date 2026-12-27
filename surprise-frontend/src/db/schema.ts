@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   customType,
+  foreignKey,
   index,
   integer,
   pgEnum,
@@ -10,11 +11,13 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 // --- Accounts (tables and fields required by Better Auth) ---
@@ -25,6 +28,8 @@ export const users = pgTable("users", {
   email: text().notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text(),
+  /** Unknown to Better Auth on purpose, so no account request can ever set it. See `npm run admin`. */
+  isAdmin: boolean("is_admin").notNull().default(false),
   createdAt: instant("created_at").notNull().defaultNow(),
   updatedAt: instant("updated_at").notNull().defaultNow(),
 });
@@ -84,6 +89,64 @@ export const verifications = pgTable(
   (t) => [index("verifications_identifier_idx").on(t.identifier), index("verifications_expires_idx").on(t.expiresAt)],
 );
 
+// --- Sellers ---
+
+export const sellerStatus = pgEnum("seller_status", [
+  "pending", // applied, waiting for an admin
+  "approved",
+  "rejected", // may correct the application and apply again
+  "suspended", // was approved, products are hidden
+]);
+
+/** What anyone may see about a shop, plus where it is in the approval process. */
+export const sellers = pgTable(
+  "sellers",
+  {
+    id: integer().primaryKey().generatedAlwaysAsIdentity(),
+    /** Null only for the Sureprise shop until its first admin exists. */
+    ownerId: text("owner_id")
+      .unique()
+      .references(() => users.id),
+    slug: text().notNull().unique(),
+    name: text().notNull(),
+    description: text().notNull().default(""),
+    status: sellerStatus().notNull().default("pending"),
+    /** Always equal to status = 'approved'. Products copy it through their foreign key. */
+    approved: boolean().notNull().default(false),
+    /** Shown to the seller when they are rejected or suspended. */
+    statusReason: text("status_reason"),
+    /** Goes up with each application, so an admin cannot approve a version they have not seen. */
+    revision: integer().notNull().default(1),
+    submittedAt: instant("submitted_at").notNull().defaultNow(),
+    reviewedBy: text("reviewed_by").references(() => users.id),
+    reviewedAt: instant("reviewed_at"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("sellers_id_approved_key").on(t.id, t.approved),
+    uniqueIndex("sellers_name_idx").on(sql`lower(${t.name})`),
+    index("sellers_status_idx").on(t.status, t.submittedAt),
+    check("sellers_approved_matches_status", sql`${t.approved} = (${t.status} = 'approved')`),
+  ],
+);
+
+/** Private business details. Only the owner and admins may read these, and only admins the document. */
+export const sellerDetails = pgTable("seller_details", {
+  sellerId: integer("seller_id")
+    .primaryKey()
+    .references(() => sellers.id, { onDelete: "cascade" }),
+  legalName: text("legal_name").notNull(),
+  /** Digits only. */
+  tin: text().notNull(),
+  phone: text().notNull(),
+  addressLine: text("address_line").notNull(),
+  city: text().notNull(),
+  province: text().notNull(),
+  /** BIR Certificate of Registration. */
+  documentType: text("document_type").notNull(),
+  document: bytea().notNull(),
+});
+
 // --- Catalog ---
 
 export const categories = pgTable("categories", {
@@ -103,6 +166,9 @@ export const products = pgTable(
     categoryId: integer("category_id")
       .notNull()
       .references(() => categories.id),
+    sellerId: integer("seller_id").notNull(),
+    /** Follows sellers.approved. Postgres updates it when a seller is suspended, so their products disappear. */
+    sellerApproved: boolean("seller_approved").notNull(),
     /** What the buyer pays now. During a sale this is the sale price. */
     priceCentavos: integer("price_centavos").notNull(),
     /** Regular price, set only while a sale is scheduled. It becomes the price again when the sale ends. */
@@ -110,6 +176,7 @@ export const products = pgTable(
     saleEndsAt: instant("sale_ends_at"),
     stock: integer().notNull().default(0),
     salesCount: integer("sales_count").notNull().default(0),
+    /** The seller's own choice to offer the product. Buyers see it only while the seller is approved too. */
     active: boolean().notNull().default(true),
     imageUrl: text("image_url"),
     createdAt: instant("created_at").notNull().defaultNow(),
@@ -120,8 +187,13 @@ export const products = pgTable(
       ),
   },
   (t) => {
-    const active = sql`${t.active}`;
+    const visible = sql`${t.active} and ${t.sellerApproved}`;
     return [
+      foreignKey({
+        name: "products_seller_fk",
+        columns: [t.sellerId, t.sellerApproved],
+        foreignColumns: [sellers.id, sellers.approved],
+      }).onUpdate("cascade"),
       check("products_price_positive", sql`${t.priceCentavos} > 0`),
       // The database itself refuses to oversell, whatever the application does.
       check("products_stock_not_negative", sql`${t.stock} >= 0`),
@@ -129,14 +201,17 @@ export const products = pgTable(
         "products_sale_complete",
         sql`(${t.saleEndsAt} is null and ${t.wasPriceCentavos} is null) or (${t.saleEndsAt} is not null and ${t.wasPriceCentavos} > ${t.priceCentavos})`,
       ),
-      // Every sort order, with and without a category, is a short index range scan. Descending sorts read
+      // Every sort order, for everything, one category or one shop, is a short index range scan. Descending sorts read
       // these backwards. Do not use .desc() here: it adds NULLS LAST, which "ORDER BY x DESC" cannot use.
       // "Newest" across all categories uses the primary key.
-      index("products_popular_idx").on(t.salesCount, t.id).where(active),
-      index("products_price_idx").on(t.priceCentavos, t.id).where(active),
-      index("products_category_newest_idx").on(t.categoryId, t.id).where(active),
-      index("products_category_popular_idx").on(t.categoryId, t.salesCount, t.id).where(active),
-      index("products_category_price_idx").on(t.categoryId, t.priceCentavos, t.id).where(active),
+      index("products_popular_idx").on(t.salesCount, t.id).where(visible),
+      index("products_price_idx").on(t.priceCentavos, t.id).where(visible),
+      index("products_category_newest_idx").on(t.categoryId, t.id).where(visible),
+      index("products_category_popular_idx").on(t.categoryId, t.salesCount, t.id).where(visible),
+      index("products_category_price_idx").on(t.categoryId, t.priceCentavos, t.id).where(visible),
+      index("products_seller_newest_idx").on(t.sellerId, t.id).where(visible),
+      index("products_seller_popular_idx").on(t.sellerId, t.salesCount, t.id).where(visible),
+      index("products_seller_price_idx").on(t.sellerId, t.priceCentavos, t.id).where(visible),
       index("products_sale_idx").on(t.saleEndsAt).where(sql`${t.saleEndsAt} is not null`),
       index("products_search_idx").using("gin", t.search),
       index("products_name_trgm_idx").using("gin", sql`lower(${t.name}) gin_trgm_ops`),

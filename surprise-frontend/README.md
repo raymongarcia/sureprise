@@ -1,6 +1,6 @@
 # Sureprise
 
-Online shop for surprise boxes and gifts. Next.js 16, React 19, TypeScript, Tailwind 4, Postgres (Drizzle), Better Auth, Redis and PayMongo.
+Marketplace for surprise boxes and gifts, where approved sellers have their own shops. Next.js 16, React 19, TypeScript, Tailwind 4, Postgres (Drizzle), Better Auth, Redis and PayMongo.
 
 ## Run it locally
 
@@ -30,6 +30,20 @@ stops at the payment step. To test payments, put `PAYMONGO_SECRET_KEY` (an `sk_t
 
 Set `TEST_REDIS_URL` to run the rate limit and browser tests with a real Redis.
 
+## Sellers and admins
+
+People apply at `/sell`. An admin reviews applications at `/admin/sellers`, reached from the Account page. To make someone
+an admin, have them register and confirm their email, then run:
+
+```sh
+npm run admin add you@example.com      # the first admin also becomes the owner of the "Sureprise" shop
+npm run admin remove you@example.com
+npm run admin                          # lists the admins
+```
+
+Approving, suspending and restoring a shop take effect at once. Suspending hides all of its products. The commands change
+the database in `DATABASE_URL`.
+
 ## Delivery fees
 
 Fees depend on the province: one for Metro Manila, one for everywhere else. The starting fees are examples.
@@ -50,8 +64,9 @@ These change the database in `DATABASE_URL`. For the live shop, run them with it
 3. Add the settings from `.env.example`. The build reads the catalog, so `DATABASE_URL` must be available to it.
 4. Run `npm run db:migrate` with `DATABASE_URL_DIRECT` set to Neon's direct (not pooled) connection string.
 5. In PayMongo, add the webhook `<APP_URL>/api/webhooks/paymongo` for `checkout_session.payment.paid`, and put its secret in `PAYMONGO_WEBHOOK_SECRET`.
-6. Set the real delivery fees with `npm run delivery`.
-7. Buy something with a test key before switching to live keys.
+6. Register on the live site and make yourself an admin with `npm run admin`.
+7. Set the real delivery fees with `npm run delivery`.
+8. Buy something with a test key before switching to live keys.
 
 `vercel.json` runs maintenance once a day, the most the free plan allows. On a paid plan change the schedule to
 `*/5 * * * *`, so unpaid orders are closed and missed payment notifications recovered within minutes.

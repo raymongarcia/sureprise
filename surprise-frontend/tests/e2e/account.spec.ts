@@ -1,29 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { differentVisitor, linkFromEmail, PASSWORD, register } from "./helpers";
 import { E2E } from "./settings";
-
-const PASSWORD = "correct horse battery";
-
-/** Waits for the newest email sent to an address and returns the link in it. */
-async function linkFromEmail(email: string, subject: string): Promise<string> {
-  let link: string | undefined;
-  await expect(async () => {
-    const response = await fetch(`${E2E.mockUrl}/emails?to=${encodeURIComponent(email)}`);
-    const emails = (await response.json()) as { subject: string; text: string }[];
-    link = emails.findLast((message) => message.subject === subject)?.text.match(/https?:\/\/\S+/)?.[0];
-    expect(link).toBeTruthy();
-  }).toPass({ timeout: 10_000 });
-  return link!;
-}
-
-async function register(page: Page, email: string, path = "/register") {
-  await page.goto(path);
-  await page.getByLabel("Name").fill("Maria Santos");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Register" }).click();
-  await expect(page.getByText(`Check ${email}`)).toBeVisible();
-}
 
 async function login(page: Page, email: string, password: string) {
   await page.goto("/login");
@@ -32,8 +10,7 @@ async function login(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Login" }).click();
 }
 
-// Each test acts as a different visitor, so the per-address limits on login do not mix.
-test.beforeEach(({ context }) => context.setExtraHTTPHeaders({ "x-forwarded-for": `10.0.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}` }));
+test.beforeEach(({ context }) => context.setExtraHTTPHeaders(differentVisitor()));
 
 test("buying: cart, register, confirm email, pay, order confirmed", async ({ page }) => {
   const email = `${randomUUID()}@example.test`;
@@ -93,6 +70,7 @@ test("resetting a password replaces the old one", async ({ page }) => {
   await page.goto(await linkFromEmail(email, "Confirm your email for Sureprise"));
   await expect(page.getByRole("heading", { name: "Hi, Maria Santos" })).toBeVisible();
   await page.getByRole("button", { name: "Log out" }).click();
+  await page.waitForURL("/");
   await expect(page.getByRole("link", { name: "Login" })).toBeVisible();
 
   await page.goto("/forgot-password");
@@ -115,7 +93,7 @@ test("sign-up and password reset do not reveal who has an account", async ({ pag
   await register(page, known);
   const unknown = `${randomUUID()}@example.test`;
   const shape = async (path: string, data: Record<string, string>) => {
-    const response = await request.post(`/api/auth/${path}`, { data, headers: { origin: E2E.appUrl } });
+    const response = await request.post(`/api/auth/${path}`, { data, headers: { origin: E2E.appUrl, ...differentVisitor() } });
     const body = (await response.json()) as Record<string, unknown>;
     return { status: response.status(), keys: Object.keys(body).sort(), user: Object.keys((body.user as object) ?? {}).sort() };
   };

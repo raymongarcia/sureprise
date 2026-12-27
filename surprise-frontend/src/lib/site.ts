@@ -24,6 +24,7 @@ export const FOOTER: { title: string; entries: { label: string; href?: string }[
   {
     title: "About Sureprise",
     entries: [
+      { label: "Sell on Sureprise", href: "/sell" },
       { label: "Affiliate Program" },
       { label: "Careers" },
       { label: "Terms & Conditions" },

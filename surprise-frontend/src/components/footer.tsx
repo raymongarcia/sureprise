@@ -24,7 +24,11 @@ export function Footer() {
               <ul className="mt-3 space-y-2 text-muted-foreground">
                 {column.entries.map(({ label, href }) => (
                   <li key={label}>
-                    {href ? (
+                    {href?.startsWith("/") ? (
+                      <Link href={href} className="hover:underline">
+                        {label}
+                      </Link>
+                    ) : href ? (
                       <a href={href} className="hover:underline">
                         {label}
                       </a>

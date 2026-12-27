@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { Cursor, Sort } from "@/lib/catalog-params";
 import * as queries from "./catalog-queries";
+import { findShop } from "./sellers";
 
 // Every public page reads the catalog through these cached functions. Prices and stock shown on public pages
 // may be up to five minutes old. The cart and checkout never use them.
@@ -17,7 +18,7 @@ export async function getCategories() {
   return queries.listCategories();
 }
 
-export async function getProducts(options: { categoryId?: number; sort: Sort; cursor?: Cursor }) {
+export async function getProducts(options: { categoryId?: number; sellerId?: number; sort: Sort; cursor?: Cursor }) {
   "use cache";
   cacheLife(CATALOG_LIFE);
   cacheTag("catalog");
@@ -43,4 +44,11 @@ export async function getProduct(slug: string) {
   cacheLife(CATALOG_LIFE);
   cacheTag("catalog", productTag(slug));
   return queries.findProduct(slug);
+}
+
+export async function getShop(slug: string) {
+  "use cache";
+  cacheLife(CATALOG_LIFE);
+  cacheTag("catalog");
+  return findShop(slug);
 }
